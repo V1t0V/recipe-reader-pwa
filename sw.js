@@ -1,4 +1,4 @@
-const CACHE_NAME = 'recipe-reader-v29';
+const CACHE_NAME = 'recipe-reader-v49';
 
 // Core UI: must be cached for the service worker to install.
 const CORE_ASSETS = [
@@ -6,6 +6,9 @@ const CORE_ASSETS = [
     './index.html',
     './styles.css',
     './app.js',
+    './starter-recipes.json',
+    './heic-sandbox.html',
+    './heic-sandbox.js',
     './manifest.webmanifest',
     './icons/icon-192.png',
     './icons/icon-512.png',
@@ -13,15 +16,9 @@ const CORE_ASSETS = [
     './icons/apple-touch-icon.png'
 ];
 
-// OCR and HEIC tools (~25 MB): cached in the background so they work offline
+// HEIC converter (~1.3 MB): cached in the background so it works offline
 // after the phone is disconnected from the PC.
 const OFFLINE_TOOL_ASSETS = [
-    './vendor/tesseract/tesseract.min.js',
-    './vendor/tesseract/worker.min.js',
-    './vendor/tesseract/tesseract-core-lstm.wasm.js',
-    './vendor/tesseract/tesseract-core-lstm.wasm',
-    './vendor/tesseract/lang/slk.traineddata.gz',
-    './vendor/tesseract/lang/eng.traineddata.gz',
     './vendor/heic2any/heic2any.min.js'
 ];
 

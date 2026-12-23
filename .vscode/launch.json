@@ -1,0 +1,19 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Open Recipe Reader in Chrome (start the server task first)",
+            "type": "chrome",
+            "request": "launch",
+            "url": "http://localhost:8765",
+            "webRoot": "${workspaceFolder}"
+        },
+        {
+            "name": "Open Recipe Reader in Edge (start the server task first)",
+            "type": "msedge",
+            "request": "launch",
+            "url": "http://localhost:8765",
+            "webRoot": "${workspaceFolder}"
+        }
+    ]
+}
