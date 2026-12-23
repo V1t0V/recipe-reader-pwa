@@ -62,7 +62,7 @@ let recipePhotoPreviewUrls = [];
 
 // --- Service Worker ---
 if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(console.error);
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(console.error);
 }
 
 // --- Nastavenia hlasu a rýchlosti ---

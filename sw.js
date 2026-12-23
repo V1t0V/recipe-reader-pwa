@@ -1,4 +1,4 @@
-const CACHE_NAME = 'recipe-reader-v49';
+const CACHE_NAME = 'recipe-reader-v50';
 
 // Core UI: must be cached for the service worker to install.
 const CORE_ASSETS = [
@@ -60,13 +60,17 @@ self.addEventListener('fetch', (event) => {
     if (url.origin !== self.location.origin) return;
 
     event.respondWith((async () => {
-        const cached = await caches.match(event.request, { ignoreSearch: true });
-        if (cached) return cached;
-        const response = await fetch(event.request);
-        if (response.ok && response.type === 'basic') {
-            const cache = await caches.open(CACHE_NAME);
-            cache.put(event.request, response.clone()).catch(() => {});
+        try {
+            const response = await fetch(event.request, { cache: 'no-cache' });
+            if (response.ok && response.type === 'basic') {
+                const cache = await caches.open(CACHE_NAME);
+                cache.put(event.request, response.clone()).catch(() => {});
+            }
+            return response;
+        } catch (error) {
+            const cached = await caches.match(event.request, { ignoreSearch: true });
+            if (cached) return cached;
+            throw error;
         }
-        return response;
     })());
 });
