@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="sk">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta name="theme-color" content="#000000" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <title>Čítačka receptov</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <link rel="stylesheet" href="./styles.css" />
+</head>
+
+<body>
+    <header class="topbar">
+        <h1>Čítačka receptov</h1>
+        <nav class="main-nav" aria-label="Hlavná navigácia">
+            <button id="navAdd" class="btn secondary" type="button" aria-current="page">Pridať recept</button>
+            <button id="navPhoto" class="btn secondary" type="button">Odfotiť recept</button>
+            <button id="navLibrary" class="btn secondary" type="button">Uložené recepty</button>
+        </nav>
+    </header>
+
+    <main class="container">
+        <section id="addPage" class="page card" aria-labelledby="addHeading">
+            <h2 id="addHeading" tabindex="-1">Pridať recept</h2>
+            <p>Vložte celý recept a rozdeľte ho automaticky, alebo vyplňte jednotlivé polia.</p>
+            <label for="rawInput">Celý text receptu (nepovinné)</label>
+            <textarea id="rawInput" rows="7"
+                placeholder="Sem vložte text receptu (Názov, Suroviny, Príprava, Postup)..."></textarea>
+            <p id="pendingPhotoStatus" class="status-message hidden" role="status" aria-live="polite"></p>
+            <button id="removePendingPhotoBtn" class="btn secondary full hidden" type="button">Nepriradiť fotografiu</button>
+            <button id="parseBtn" class="btn primary full">Prepis receptu</button>
+
+            <div class="fields">
+                <label>Názov <input id="titleInput" type="text" /></label>
+                <label>Suroviny <textarea id="ingredientsInput"
+                        rows="4"></textarea></label>
+                <label>Porcie a čas prípravy podľa receptu <textarea id="setupInput"
+                        rows="2"></textarea></label>
+                <label>Porcie v pôvodnom recepte
+                    <input id="servingsInput" type="number" min="1" step="1" inputmode="numeric" />
+                </label>
+                <label>Postup <textarea id="stepsInput" rows="5"></textarea></label>
+            </div>
+            <button id="saveBtn" class="btn success full">Uložiť recept</button>
+            <button id="cancelEditBtn" class="btn secondary full hidden" type="button">Zrušiť úpravy</button>
+            <button id="copyForAiBtn" class="btn secondary full">Skopírovať text pre AI</button>
+        </section>
+
+        <section id="libraryPage" class="page card hidden" aria-labelledby="libraryHeading">
+            <h2 id="libraryHeading" tabindex="-1">Uložené recepty</h2>
+            <p>Ťuknite na recept, ktorý chcete čítať.</p>
+            <div class="backup-actions">
+                <button id="exportBtn" class="btn secondary" type="button">Exportovať recepty a fotografie</button>
+                <label class="btn secondary file-label">
+                    Importovať recepty a fotografie
+                    <input id="importInput" type="file" accept="application/json,.json" />
+                </label>
+            </div>
+            <p>Záloha obsahuje uložené recepty aj fotografie a môže mať väčšiu veľkosť.</p>
+            <p id="backupStatus" class="status-message" role="status" aria-live="polite"></p>
+            <div id="recipeList" class="recipe-list"></div>
+            <aside class="card conversion-guide" aria-labelledby="conversionHeading">
+                <h2 id="conversionHeading">Pomoc: orientačné prevody</h2>
+                <ul>
+                    <li>1 zarovnaná čajová lyžička = 5 ml. V gramoch závisí od suroviny: voda približne 5 g, cukor 4 g, hladká múka 2,5 g.</li>
+                    <li>1 metrická šálka = 250 ml; americká šálka má približne 240 ml. Hmotnosť závisí od suroviny: hladká múka približne 130 g, cukor 200 g.</li>
+                </ul>
+                <p>Hodnoty sú približné; závisia od suroviny a od toho, ako je odmerka naplnená.</p>
+            </aside>
+        </section>
+
+        <section id="photoPage" class="page card hidden" aria-labelledby="photoHeading">
+            <h2 id="photoHeading" tabindex="-1">Odfotiť recept</h2>
+            <p>Odfotografujte recept alebo vyberte fotografiu. Bežné formáty iOS a Androidu vrátane HEIC/HEIF sa podľa potreby prevedú v zariadení. Aplikácia fotografie sama neposiela na server. Ak ich skopírujete alebo zdieľate s AI agentom, jeho služba ich môže odoslať online.</p>
+            <p>Rozpoznávanie textu prebieha v zariadení. Pri prvom použití sa stiahne OCR nástroj a jazykové dáta; prevodník HEIC/HEIF sa stiahne iba v prípade potreby.</p>
+            <p class="ocr-guidance">Najlepšie výsledky dosiahnete pri jasnom tlačenom texte. Rukopis môže byť prepísaný nesprávne. Prepis vždy skontrolujte; ak nie je správny, vyberte fotografiu nižšie a skúste ju použiť s AI agentom.</p>
+            <div id="photoAiControls" class="photo-ai-controls hidden">
+                <label for="photoAiSelect">Fotografia na kontrolu v AI</label>
+                <select id="photoAiSelect" disabled></select>
+                <button id="copyPhotoToAiBtn" class="btn primary full" type="button" disabled>Skopírovať fotku do AI</button>
+                <p id="photoAiStatus" class="status-message" role="status" aria-live="polite"></p>
+            </div>
+            <label class="btn primary file-label">
+                Odfotiť alebo vybrať fotografiu
+                <input id="photoInput" type="file" accept="image/*,.jpg,.jpeg,.png" capture="environment" />
+            </label>
+            <p id="photoStatus" class="status-message" role="status" aria-live="polite"></p>
+            <div id="photoGallery" class="photo-gallery"></div>
+        </section>
+
+        <section id="playerCard" class="page card player hidden" aria-labelledby="playerTitle">
+            <button id="backToLibraryBtn" class="btn secondary" type="button">Späť k uloženým receptom</button>
+            <h2 id="playerTitle" tabindex="-1"></h2>
+            <label for="fullRecipeText">Celý recept</label>
+            <textarea id="fullRecipeText" class="full-recipe-text" rows="12" readonly></textarea>
+            <section id="recipePhotosSection" class="recipe-photos hidden" aria-labelledby="recipePhotosHeading">
+                <h3 id="recipePhotosHeading">Fotografia priradená k receptu</h3>
+                <div id="recipePhotosList" class="photo-gallery"></div>
+            </section>
+            <details class="servings-calculator" aria-labelledby="servingsHeading" open>
+                <summary><h3 id="servingsHeading">Prepočet surovín podľa počtu požadovaných porcií</h3></summary>
+                <label for="desiredServingsInput">Požadované porcie</label>
+                <input id="desiredServingsInput" type="number" min="1" step="1" inputmode="numeric" required />
+                <p id="servingsStatus" class="status-message" role="status" aria-live="polite"></p>
+                <div id="scaledIngredients"></div>
+            </details>
+            <section class="shopping-list" aria-labelledby="shoppingListHeading">
+                <button id="showShoppingListBtn" class="btn primary full" type="button"
+                    aria-expanded="false" aria-controls="shoppingListPanel">Zoznam surovín na nákup</button>
+                <div id="shoppingListPanel" class="shopping-list-panel hidden">
+                    <h3 id="shoppingListHeading">Zoznam surovín na nákup</h3>
+                    <p id="shoppingListStatus" class="status-message" role="status" aria-live="polite"></p>
+                    <ul id="shoppingListItems"></ul>
+                    <button id="copyShoppingListBtn" class="btn secondary full hidden" type="button">Skopírovať zoznam surovín</button>
+                </div>
+            </section>
+            <div class="player-grid">
+                <button id="readIngredientsBtn" class="btn big primary">Čítať suroviny</button>
+                <button id="readSetupBtn" class="btn big primary">Čítať prípravu</button>
+                <button id="readStepsBtn" class="btn big primary">Čítať postup</button>
+            </div>
+            <div class="transport">
+                <button id="prevBtn" class="btn big secondary">Predch.</button>
+                <button id="playPauseBtn" class="btn big success">Prehrať / Pozastaviť</button>
+                <button id="repeatBtn" class="btn big secondary">Zopakovať</button>
+                <button id="nextBtn" class="btn big secondary">Ďalší</button>
+            </div>
+            <p id="currentLine" class="current-line" aria-live="polite"></p>
+            <button id="editBtn" class="btn secondary full" type="button">Upraviť tento recept</button>
+            <button id="deleteBtn" class="btn danger full">Odstrániť tento recept</button>
+
+            <section class="voice-settings" aria-labelledby="voiceHeading">
+                <h3 id="voiceHeading">Nastavenia hlasu</h3>
+                <div class="fields">
+                    <label>
+                        Hlas
+                        <select id="voiceSelect"></select>
+                    </label>
+                    <label>
+                        Rýchlosť: <span id="speedValue">1.0x</span>
+                        <input id="speedSlider" type="range" min="0.6" max="3" step="0.1" value="1.0" />
+                    </label>
+                </div>
+            </section>
+        </section>
+
+    </main>
+
+    <script src="./app.js"></script>
+</body>
+
+</html>
