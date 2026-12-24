@@ -1,6 +1,7 @@
 const STORAGE_KEY = 'recipe_reader_recipes_v1';
 const PREFS_KEY = 'recipe_reader_prefs_v1';
 const STARTER_IDS_KEY = 'recipe_reader_starter_ids_v1';
+const STARTER_CHECKED_KEY = 'recipe_reader_starter_checked_v1';
 const PHOTO_DB_NAME = 'recipe_reader_photos_v1';
 const MAX_BACKUP_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_IMPORT_RECIPES = 2000;
@@ -61,8 +62,8 @@ let photoPreviewUrls = [];
 let recipePhotoPreviewUrls = [];
 
 // --- Service Worker ---
-if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(console.error);
+if ('serviceWorker' in navigator && !navigator.serviceWorker.controller) {
+    navigator.serviceWorker.register('./sw.js').catch(console.error);
 }
 
 // --- Nastavenia hlasu a rýchlosti ---
@@ -273,7 +274,11 @@ el('scrollTopBtn').addEventListener('click', () => {
 });
 
 // --- Tlačidlo: Skopírovať pre AI ---
-const AI_TEMPLATE = (rawRecipe) => `Uprav nasledujúci recept do presného formátu pre moju aplikáciu na čítanie receptov.
+const AI_TEMPLATE = (rawRecipe) => {
+    const safeRawRecipe = String(rawRecipe).replace(/<\/?povodny_recept>/gi, (tag) =>
+        tag.replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    );
+    return `Uprav nasledujúci recept do presného formátu pre moju aplikáciu na čítanie receptov.
 Pravidlá:
 1. Všetko napíš v slovenčine.
 2. Použi PRESNE tieto nadpisy na samostatných riadkoch a v tomto poradí:
@@ -290,8 +295,9 @@ Postup:
 
 Tu je pôvodný text receptu:
 <povodny_recept>
-${rawRecipe}
+${safeRawRecipe}
 </povodny_recept>`;
+};
 
 const PHOTO_AI_TEMPLATE = () => `Prepíš recept z priloženej fotografie do presného formátu pre moju aplikáciu na čítanie receptov.
 Nečitateľné údaje neodhaduj.
@@ -782,29 +788,54 @@ function isHeicPhoto(file) {
 
 // The HEIC converter (libheif) needs 'unsafe-eval'. To keep the main page's
 // Content Security Policy strict, it runs in a sandboxed iframe (opaque origin,
-// own CSP) and only exchanges image blobs with the page via postMessage.
+// own CSP) and receives the cached heic2any script blob from the parent page so
+// conversion works offline even when opaque iframes bypass the Service Worker.
 function loadHeicSandbox() {
     if (heicLibraryPromise) return heicLibraryPromise;
 
-    heicLibraryPromise = new Promise((resolve, reject) => {
-        const frame = document.createElement('iframe');
-        frame.setAttribute('sandbox', 'allow-scripts');
-        frame.hidden = true;
-        frame.title = 'HEIC prevodník';
-        frame.src = './heic-sandbox.html';
-        const timeout = window.setTimeout(() => {
-            frame.remove();
-            reject(new Error('HEIC prevodník sa nenačítal včas.'));
-        }, 20000);
-        const onReady = (event) => {
-            if (event.source !== frame.contentWindow || !event.data || event.data.type !== 'ready') return;
-            window.clearTimeout(timeout);
-            window.removeEventListener('message', onReady);
-            resolve(frame);
-        };
-        window.addEventListener('message', onReady);
-        document.body.appendChild(frame);
-    }).catch((error) => {
+    heicLibraryPromise = (async () => {
+        const scriptResponse = await fetch('./vendor/heic2any/heic2any.min.js');
+        if (!scriptResponse.ok) {
+            throw new Error('HEIC prevodník nie je dostupný offline.');
+        }
+        const scriptBlob = new Blob([await scriptResponse.arrayBuffer()], {
+            type: 'application/javascript'
+        });
+
+        return new Promise((resolve, reject) => {
+            const frame = document.createElement('iframe');
+            frame.setAttribute('sandbox', 'allow-scripts');
+            frame.hidden = true;
+            frame.title = 'HEIC prevodník';
+            frame.src = './heic-sandbox.html';
+
+            const cleanup = () => {
+                window.clearTimeout(timeout);
+                window.removeEventListener('message', onMessage);
+            };
+            const timeout = window.setTimeout(() => {
+                cleanup();
+                frame.remove();
+                reject(new Error('HEIC prevodník sa nenačítal včas.'));
+            }, 20000);
+
+            const onMessage = (event) => {
+                if (event.source !== frame.contentWindow || !event.data) return;
+                if (event.data.type === 'ready') {
+                    frame.contentWindow.postMessage({ type: 'init', scriptBlob }, '*');
+                } else if (event.data.type === 'initialized') {
+                    cleanup();
+                    resolve(frame);
+                } else if (event.data.type === 'init-error') {
+                    cleanup();
+                    frame.remove();
+                    reject(new Error(event.data.error || 'HEIC prevodník sa nepodarilo spustiť.'));
+                }
+            };
+            window.addEventListener('message', onMessage);
+            document.body.appendChild(frame);
+        });
+    })().catch((error) => {
         heicLibraryPromise = null;
         throw error;
     });
@@ -1586,10 +1617,16 @@ el('importInput').addEventListener('change', (event) => {
                 });
             });
 
-            await savePhotos(restoredPhotos);
+            const previousRecipes = recipes;
             const updatedRecipes = [...additions, ...recipes];
             if (!writeStorageItem(STORAGE_KEY, updatedRecipes)) {
                 throw new Error('Úložisko prehliadača je plné; recepty sa nepodarilo uložiť.');
+            }
+            try {
+                await savePhotos(restoredPhotos);
+            } catch (photoError) {
+                writeStorageItem(STORAGE_KEY, previousRecipes);
+                throw photoError;
             }
             recipes = updatedRecipes;
             renderList();
@@ -1727,6 +1764,12 @@ el('nextBtn').onclick = () => {
 };
 
 async function loadStarterRecipesIfNeeded() {
+    try {
+        if (localStorage.getItem(STARTER_CHECKED_KEY) === '1') return;
+    } catch {
+        // Ignore storage read errors.
+    }
+
     let importedStarterIds;
     try {
         const stored = JSON.parse(localStorage.getItem(STARTER_IDS_KEY) || '[]');
@@ -1736,7 +1779,11 @@ async function loadStarterRecipesIfNeeded() {
     }
 
     try {
-        const response = await fetch('./starter-recipes.json', { cache: 'no-cache' });
+        const response = await fetch('./starter-recipes.json');
+        if (response.status === 404) {
+            try { localStorage.setItem(STARTER_CHECKED_KEY, '1'); } catch { /* ignore */ }
+            return;
+        }
         if (!response.ok) return;
         const parsed = await response.json();
         if (!Array.isArray(parsed)) return;
@@ -1782,6 +1829,7 @@ async function loadStarterRecipesIfNeeded() {
         if (trackedChanged) {
             writeStorageItem(STARTER_IDS_KEY, [...importedStarterIds]);
         }
+        try { localStorage.setItem(STARTER_CHECKED_KEY, '1'); } catch { /* ignore */ }
     } catch {
         // Ak starter-recipes.json chýba alebo je nedostupný, aplikácia beží ďalej bez chyby.
     }

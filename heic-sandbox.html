@@ -2,11 +2,81 @@
 <html lang="sk">
 <head>
     <meta charset="UTF-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; img-src blob: data:; connect-src blob: data:" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:; worker-src blob:; img-src blob: data:; connect-src blob: data:" />
     <title>HEIC prevodník</title>
 </head>
 <body>
-    <script src="./vendor/heic2any/heic2any.min.js"></script>
-    <script src="./heic-sandbox.js"></script>
+    <script>
+        // Runs inside a sandboxed iframe (opaque origin, no storage/network access).
+        // Receives the cached heic2any script blob from the parent page so HEIC
+        // conversion works offline without subresource requests bypassing the SW.
+        let initialized = false;
+
+        function getReplyOrigin(event) {
+            return event.origin && event.origin !== 'null' ? event.origin : '*';
+        }
+
+        function loadHeicLibrary(scriptBlob) {
+            return new Promise((resolve, reject) => {
+                const scriptUrl = URL.createObjectURL(scriptBlob);
+                const script = document.createElement('script');
+                script.src = scriptUrl;
+                script.onload = () => {
+                    URL.revokeObjectURL(scriptUrl);
+                    if (typeof window.heic2any === 'function') resolve();
+                    else reject(new Error('HEIC knižnica sa neinicializovala.'));
+                };
+                script.onerror = () => {
+                    URL.revokeObjectURL(scriptUrl);
+                    reject(new Error('HEIC knižnicu sa nepodarilo načítať.'));
+                };
+                document.body.appendChild(script);
+            });
+        }
+
+        window.addEventListener('message', async (event) => {
+            if (event.source !== window.parent) return;
+            const data = event.data;
+            if (!data || typeof data !== 'object') return;
+            const replyOrigin = getReplyOrigin(event);
+
+            if (data.type === 'init' && data.scriptBlob instanceof Blob) {
+                try {
+                    if (!initialized) {
+                        await loadHeicLibrary(data.scriptBlob);
+                        initialized = true;
+                    }
+                    window.parent.postMessage({ type: 'initialized' }, replyOrigin);
+                } catch (error) {
+                    window.parent.postMessage({
+                        type: 'init-error',
+                        error: String((error && error.message) || error)
+                    }, replyOrigin);
+                }
+                return;
+            }
+
+            if (typeof data.id !== 'string' || !(data.blob instanceof Blob)) return;
+            if (!initialized || typeof window.heic2any !== 'function') {
+                window.parent.postMessage({ id: data.id, error: 'HEIC prevodník nie je pripravený.' }, replyOrigin);
+                return;
+            }
+            try {
+                const converted = await window.heic2any({ blob: data.blob, toType: 'image/jpeg', quality: 0.92 });
+                const jpeg = Array.isArray(converted) ? converted[0] : converted;
+                window.parent.postMessage({ id: data.id, blob: jpeg }, replyOrigin);
+            } catch (error) {
+                window.parent.postMessage({ id: data.id, error: String((error && error.message) || error) }, replyOrigin);
+            }
+        });
+
+        let readyOrigin = '*';
+        try {
+            if (document.referrer) readyOrigin = new URL(document.referrer).origin;
+        } catch {
+            readyOrigin = '*';
+        }
+        window.parent.postMessage({ type: 'ready' }, readyOrigin);
+    </script>
 </body>
 </html>
