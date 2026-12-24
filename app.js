@@ -12,16 +12,6 @@ const RECIPES_PER_PAGE = 20;
 
 const el = (id) => document.getElementById(id);
 
-function loadStoredRecipes() {
-    try {
-        const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-        if (!Array.isArray(parsed)) return [];
-        return parsed.filter((item) => item && typeof item === 'object' && typeof item.title === 'string');
-    } catch {
-        return [];
-    }
-}
-
 function loadStoredPrefs() {
     const defaults = { voiceURI: '', rate: 1.0 };
     try {
@@ -47,8 +37,17 @@ function writeStorageItem(key, value) {
     }
 }
 
-let recipes = loadStoredRecipes();
+async function waitForRecipesReady() {
+    await recipesReadyPromise;
+    if (recipesReady) return true;
+    alert('Recepty nie sú dostupné, pretože sa ich úložisko nepodarilo načítať.');
+    return false;
+}
+
+let recipes = [];
 let prefs = loadStoredPrefs();
+let recipesReady = false;
+let recipesReadyPromise = Promise.resolve();
 let activeRecipe = null;
 let queue = [];
 let queueIndex = 0;
@@ -346,27 +345,27 @@ if (copyForAiBtn) {
 
 function openPhotoDatabase() {
     if (!window.indexedDB) {
-        return Promise.reject(new Error('Tento prehliadač nepodporuje miestne ukladanie fotografií.'));
+        return Promise.reject(new Error('Tento prehliadač nepodporuje miestne ukladanie údajov.'));
     }
 
     return new Promise((resolve, reject) => {
-        const request = indexedDB.open(PHOTO_DB_NAME, 1);
+        const request = indexedDB.open(PHOTO_DB_NAME, 2);
         request.onupgradeneeded = () => {
-            if (!request.result.objectStoreNames.contains('photos')) {
-                request.result.createObjectStore('photos', { keyPath: 'id' });
-            }
+            const database = request.result;
+            if (!database.objectStoreNames.contains('photos')) database.createObjectStore('photos', { keyPath: 'id' });
+            if (!database.objectStoreNames.contains('recipes')) database.createObjectStore('recipes', { keyPath: 'id' });
         };
         request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error || new Error('Databázu fotografií sa nepodarilo otvoriť.'));
+        request.onerror = () => reject(request.error || new Error('Databázu aplikácie sa nepodarilo otvoriť.'));
     });
 }
 
-async function withPhotoStore(mode, operation) {
+async function withObjectStore(storeName, mode, operation) {
     const db = await openPhotoDatabase();
     return new Promise((resolve, reject) => {
         let result;
         let request;
-        const transaction = db.transaction('photos', mode);
+        const transaction = db.transaction(storeName, mode);
         transaction.oncomplete = () => {
             db.close();
             resolve(result);
@@ -381,7 +380,7 @@ async function withPhotoStore(mode, operation) {
         };
 
         try {
-            request = operation(transaction.objectStore('photos'));
+            request = operation(transaction.objectStore(storeName));
         } catch (error) {
             db.close();
             reject(error);
@@ -397,6 +396,54 @@ async function withPhotoStore(mode, operation) {
             };
         }
     });
+}
+
+function withPhotoStore(mode, operation) {
+    return withObjectStore('photos', mode, operation);
+}
+
+function getStoredRecipes() {
+    return withObjectStore('recipes', 'readonly', (store) => store.getAll());
+}
+
+function saveStoredRecipes(value) {
+    return withObjectStore('recipes', 'readwrite', (store) => {
+        store.clear();
+        value.forEach((recipe) => store.put(recipe));
+        return null;
+    });
+}
+
+async function loadRecipes() {
+    const storedRecipes = await getStoredRecipes();
+    if (storedRecipes.length) {
+        try {
+            localStorage.removeItem(STORAGE_KEY);
+        } catch (error) {
+            console.warn('Could not remove migrated recipes from localStorage:', error);
+        }
+        return storedRecipes;
+    }
+
+    let legacyRecipes = [];
+    try {
+        const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+        if (Array.isArray(parsed)) {
+            legacyRecipes = parsed.filter((item) =>
+                item && typeof item === 'object' && typeof item.title === 'string'
+            );
+        }
+    } catch (error) {
+        console.error('Could not read recipes from localStorage:', error);
+    }
+
+    if (legacyRecipes.length) await saveStoredRecipes(legacyRecipes);
+    try {
+        localStorage.removeItem(STORAGE_KEY);
+    } catch (error) {
+        console.warn('Could not remove migrated recipes from localStorage:', error);
+    }
+    return legacyRecipes;
 }
 
 function getSavedPhotos() {
@@ -510,14 +557,19 @@ function createPhotoCard(photo) {
     deleteButton.className = 'btn danger';
     deleteButton.textContent = 'Odstrániť fotografiu';
     deleteButton.addEventListener('click', async () => {
+        if (!await waitForRecipesReady()) return;
         if (!confirm('Odstrániť túto fotografiu z galérie?')) return;
         try {
             await deleteSavedPhoto(photo.id);
+            const previousRecipes = recipes;
             recipes = recipes.map((recipe) => ({
                 ...recipe,
                 photoIds: (recipe.photoIds || []).filter((photoId) => photoId !== photo.id)
             }));
-            saveToStorage();
+            if (!await saveToStorage()) {
+                recipes = previousRecipes;
+                return;
+            }
             if (activeRecipe && (activeRecipe.photoIds || []).includes(photo.id)) {
                 activeRecipe = recipes.find((recipe) => recipe.id === activeRecipe.id);
                 await renderRecipePhotos(activeRecipe);
@@ -917,16 +969,20 @@ async function preparePhotoForClipboard(blob) {
 }
 
 // --- Ukladanie a zobrazenie ---
-function saveToStorage() {
-    if (!writeStorageItem(STORAGE_KEY, recipes)) {
-        alert('Recepty sa nepodarilo uložiť. Úložisko prehliadača môže byť plné.');
+async function saveToStorage() {
+    try {
+        await saveStoredRecipes(recipes);
+    } catch (error) {
+        console.error('Failed to save recipes to IndexedDB:', error);
+        alert(`Recepty sa nepodarilo uložiť: ${error.message || 'Úložisko prehliadača môže byť plné.'}`);
         return false;
     }
     renderList();
     return true;
 }
 
-el('saveBtn').addEventListener('click', () => {
+el('saveBtn').addEventListener('click', async () => {
+    if (!await waitForRecipesReady()) return;
     const title = el('titleInput').value.trim();
     if (!title) return alert('Zadajte názov receptu.');
     const servingsText = el('servingsInput').value.trim();
@@ -961,7 +1017,7 @@ el('saveBtn').addEventListener('click', () => {
     } else {
         recipes = [recipe, ...recipes];
     }
-    if (!saveToStorage()) {
+    if (!await saveToStorage()) {
         recipes = previousRecipes;
         return;
     }
@@ -1454,18 +1510,24 @@ el('desiredServingsInput').addEventListener('input', () => {
     if (!el('shoppingListPanel').classList.contains('hidden')) renderShoppingList();
 });
 
-el('deleteBtn').addEventListener('click', () => {
+el('deleteBtn').addEventListener('click', async () => {
+    if (!await waitForRecipesReady()) return;
     if (!activeRecipe) return;
     if (!confirm(`Odstrániť recept „${activeRecipe.title}“?`)) return;
     stopSpeech();
+    const previousRecipes = recipes;
     recipes = recipes.filter((r) => r.id !== activeRecipe.id);
+    if (!await saveToStorage()) {
+        recipes = previousRecipes;
+        return;
+    }
     activeRecipe = null;
-    saveToStorage();
     showPage('libraryPage');
 });
 
 // --- Export / Import JSON ---
 el('exportBtn').addEventListener('click', async () => {
+    if (!await waitForRecipesReady()) return;
     const exportButton = el('exportBtn');
     const fileName = `recepty-zaloha-${new Date().toISOString().slice(0, 10)}.json`;
     exportButton.disabled = true;
@@ -1529,6 +1591,7 @@ el('importInput').addEventListener('change', (event) => {
     el('backupStatus').textContent = 'Načítava sa záloha receptov a fotografií…';
     reader.onload = async () => {
         try {
+            if (!await waitForRecipesReady()) return;
             const parsed = JSON.parse(reader.result);
             let imported;
             let backupPhotos = [];
@@ -1619,13 +1682,11 @@ el('importInput').addEventListener('change', (event) => {
 
             const previousRecipes = recipes;
             const updatedRecipes = [...additions, ...recipes];
-            if (!writeStorageItem(STORAGE_KEY, updatedRecipes)) {
-                throw new Error('Úložisko prehliadača je plné; recepty sa nepodarilo uložiť.');
-            }
+            await saveStoredRecipes(updatedRecipes);
             try {
                 await savePhotos(restoredPhotos);
             } catch (photoError) {
-                writeStorageItem(STORAGE_KEY, previousRecipes);
+                await saveStoredRecipes(previousRecipes);
                 throw photoError;
             }
             recipes = updatedRecipes;
@@ -1822,7 +1883,7 @@ async function loadStarterRecipesIfNeeded() {
 
         if (additions.length) {
             const updatedRecipes = [...additions, ...recipes];
-            if (!writeStorageItem(STORAGE_KEY, updatedRecipes)) return;
+            await saveStoredRecipes(updatedRecipes);
             recipes = updatedRecipes;
             renderList();
         }
@@ -1835,5 +1896,15 @@ async function loadStarterRecipesIfNeeded() {
     }
 }
 
-renderList();
-loadStarterRecipesIfNeeded();
+el('recipeList').textContent = 'Načítavajú sa recepty…';
+recipesReadyPromise = (async () => {
+    try {
+        recipes = await loadRecipes();
+        recipesReady = true;
+        renderList();
+        await loadStarterRecipesIfNeeded();
+    } catch (error) {
+        console.error('Failed to initialize recipe storage:', error);
+        el('recipeList').textContent = `Recepty sa nepodarilo načítať: ${error.message}`;
+    }
+})();
