@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="sk">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; worker-src 'self'; connect-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta name="theme-color" content="#072b33" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <title>Recept – Čítačka receptov</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <link rel="stylesheet" href="./styles.css" />
+</head>
+
+<body data-page="playerCard">
+    <header class="topbar">
+        <h1>Čítačka receptov</h1>
+        <nav class="main-nav" aria-label="Hlavná navigácia">
+            <a class="btn secondary" href="./index.html">Pridať recept</a>
+            <a class="btn secondary" href="./photo.html">Odfotiť recept</a>
+            <a class="btn secondary" href="./library.html" aria-current="page">Uložené recepty</a>
+            <a class="btn secondary" href="./favorites.html">Obľúbené</a>
+        </nav>
+    </header>
+
+    <main class="container">
+        <section id="playerCard" class="page card player" aria-labelledby="playerTitle">
+            <a id="backToLibraryBtn" class="btn secondary" href="./library.html">Späť k uloženým receptom</a>
+            <h2 id="playerTitle" tabindex="-1"></h2>
+            <label class="favorite-toggle player-favorite">
+                <input id="recipeFavoriteCheckbox" type="checkbox" disabled />
+                <span id="recipeFavoriteLabel">Pridať do obľúbených</span>
+            </label>
+            <p id="recipeFavoriteStatus" class="status-message" role="status" aria-live="polite"></p>
+            <label for="fullRecipeText">Celý recept</label>
+            <textarea id="fullRecipeText" class="full-recipe-text" rows="12" readonly></textarea>
+            <section id="recipePhotosSection" class="recipe-photos hidden" aria-labelledby="recipePhotosHeading">
+                <h3 id="recipePhotosHeading">Fotografia priradená k receptu</h3>
+                <div id="recipePhotosList" class="photo-gallery"></div>
+            </section>
+            <section class="servings-calculator" aria-labelledby="servingsHeading">
+                <button id="showServingsBtn" class="btn primary full" type="button"
+                    aria-expanded="false" aria-controls="servingsPanel">Prepočet surovín podľa počtu požadovaných porcií</button>
+                <div id="servingsPanel" class="servings-panel hidden">
+                    <h3 id="servingsHeading">Prepočet surovín podľa počtu požadovaných porcií</h3>
+                    <label for="desiredServingsInput">Požadované porcie</label>
+                    <input id="desiredServingsInput" type="number" min="1" step="1" inputmode="numeric" required />
+                    <p id="servingsStatus" class="status-message" role="status" aria-live="polite"></p>
+                    <div id="scaledIngredients"></div>
+                </div>
+            </section>
+            <section class="shopping-list" aria-labelledby="shoppingListHeading">
+                <button id="showShoppingListBtn" class="btn primary full" type="button"
+                    aria-expanded="false" aria-controls="shoppingListPanel">Zoznam surovín na nákup</button>
+                <div id="shoppingListPanel" class="shopping-list-panel hidden">
+                    <h3 id="shoppingListHeading">Zoznam surovín na nákup</h3>
+                    <p id="shoppingListStatus" class="status-message" role="status" aria-live="polite"></p>
+                    <ul id="shoppingListItems"></ul>
+                    <button id="copyShoppingListBtn" class="btn secondary full hidden" type="button">Skopírovať zoznam surovín</button>
+                </div>
+            </section>
+            <div class="player-grid">
+                <button id="readIngredientsBtn" class="btn big primary">Čítať suroviny</button>
+                <button id="readStepsBtn" class="btn big primary">Čítať postup</button>
+            </div>
+            <div class="transport">
+                <button id="prevBtn" class="btn big secondary">Predch.</button>
+                <button id="playPauseBtn" class="btn big success">Prehrať / Pozastaviť</button>
+                <button id="repeatBtn" class="btn big secondary">Zopakovať</button>
+                <button id="nextBtn" class="btn big secondary">Ďalší</button>
+            </div>
+            <p id="currentLine" class="current-line" aria-live="polite"></p>
+            <button id="editBtn" class="btn secondary full" type="button">Upraviť tento recept</button>
+            <button id="deleteBtn" class="btn danger full">Odstrániť tento recept</button>
+
+            <section class="voice-settings" aria-labelledby="voiceHeading">
+                <h3 id="voiceHeading">Nastavenia hlasu</h3>
+                <div class="fields">
+                    <label>
+                        Hlas
+                        <select id="voiceSelect"></select>
+                    </label>
+                    <label>
+                        Rýchlosť: <span id="speedValue">1.0x</span>
+                        <input id="speedSlider" type="range" min="0.6" max="3" step="0.1" value="1.0" />
+                    </label>
+                </div>
+            </section>
+            <button id="scrollTopBtn" class="btn scroll-top-btn" type="button" aria-label="Posunúť nahor" title="Posunúť nahor">↑</button>
+        </section>
+    </main>
+
+    <script src="./app.js"></script>
+</body>
+
+</html>

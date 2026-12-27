@@ -11,16 +11,21 @@ const ALLOWED_IMPORT_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/we
 const RECIPES_PER_PAGE = 20;
 
 const el = (id) => document.getElementById(id);
+const listen = (id, eventName, handler) => {
+    const target = el(id);
+    if (target) target.addEventListener(eventName, handler);
+};
 
 function loadStoredPrefs() {
-    const defaults = { voiceURI: '', rate: 1.0 };
+    const defaults = { voiceURI: '', rate: 1.0, categorizeRecipes: false };
     try {
         const parsed = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
         if (!parsed || typeof parsed !== 'object') return defaults;
         const rate = Number(parsed.rate);
         return {
             voiceURI: typeof parsed.voiceURI === 'string' ? parsed.voiceURI : '',
-            rate: Number.isFinite(rate) && rate >= 0.6 && rate <= 3 ? rate : 1.0
+            rate: Number.isFinite(rate) && rate >= 0.6 && rate <= 3 ? rate : 1.0,
+            categorizeRecipes: parsed.categorizeRecipes === true
         };
     } catch {
         return defaults;
@@ -61,14 +66,15 @@ let photoPreviewUrls = [];
 let recipePhotoPreviewUrls = [];
 
 // --- Service Worker ---
-if ('serviceWorker' in navigator && !navigator.serviceWorker.controller) {
+if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(console.error);
 }
 
 // --- Nastavenia hlasu a rýchlosti ---
 function loadVoices() {
-    const voices = speechSynthesis.getVoices();
     const select = el('voiceSelect');
+    if (!select) return;
+    const voices = speechSynthesis.getVoices();
     select.innerHTML = '';
 
     if (!prefs.voiceURI) {
@@ -84,26 +90,29 @@ function loadVoices() {
         select.appendChild(opt);
     });
 }
-speechSynthesis.onvoiceschanged = loadVoices;
-loadVoices();
 
-el('speedSlider').value = prefs.rate;
-el('speedValue').textContent = `${Number(prefs.rate).toFixed(1)}x`;
+if (el('voiceSelect')) {
+    speechSynthesis.onvoiceschanged = loadVoices;
+    loadVoices();
 
-el('voiceSelect').addEventListener('change', (e) => {
-    prefs.voiceURI = e.target.value;
-    writeStorageItem(PREFS_KEY, prefs);
-});
+    el('speedSlider').value = prefs.rate;
+    el('speedValue').textContent = `${Number(prefs.rate).toFixed(1)}x`;
 
-el('speedSlider').addEventListener('input', (e) => {
-    prefs.rate = parseFloat(e.target.value);
-    el('speedValue').textContent = `${prefs.rate.toFixed(1)}x`;
-    writeStorageItem(PREFS_KEY, prefs);
-});
+    el('voiceSelect').addEventListener('change', (e) => {
+        prefs.voiceURI = e.target.value;
+        writeStorageItem(PREFS_KEY, prefs);
+    });
 
-el('speedSlider').addEventListener('change', () => {
-    if (isSpeaking) speakCurrent(true);
-});
+    el('speedSlider').addEventListener('input', (e) => {
+        prefs.rate = parseFloat(e.target.value);
+        el('speedValue').textContent = `${prefs.rate.toFixed(1)}x`;
+        writeStorageItem(PREFS_KEY, prefs);
+    });
+
+    el('speedSlider').addEventListener('change', () => {
+        if (isSpeaking) speakCurrent(true);
+    });
+}
 
 // --- Vylepšený parser receptov (SK + EN) ---
 function stripFormatting(line) {
@@ -233,41 +242,9 @@ function populateRecipeFieldsFromText(text) {
     el('stepsInput').value = parsed.steps.join('\n');
 }
 
-el('parseBtn').addEventListener('click', () => populateRecipeFieldsFromText(el('rawInput').value));
+listen('parseBtn', 'click', () => populateRecipeFieldsFromText(el('rawInput').value));
 
-const PAGE_THEME_COLORS = {
-    addPage: '#081e3f',
-    photoPage: '#260d36',
-    libraryPage: '#082917',
-    playerCard: '#072b33'
-};
-
-// --- Navigácia medzi stránkami ---
-function showPage(pageId) {
-    document.body.dataset.page = pageId;
-    const themeMeta = document.querySelector('meta[name="theme-color"]');
-    if (themeMeta && PAGE_THEME_COLORS[pageId]) {
-        themeMeta.setAttribute('content', PAGE_THEME_COLORS[pageId]);
-    }
-    document.querySelectorAll('.page').forEach((page) => {
-        page.classList.toggle('hidden', page.id !== pageId);
-    });
-    [['navAdd', 'addPage'], ['navPhoto', 'photoPage'], ['navLibrary', 'libraryPage']].forEach(([buttonId, targetPage]) => {
-        if (pageId === targetPage) el(buttonId).setAttribute('aria-current', 'page');
-        else el(buttonId).removeAttribute('aria-current');
-    });
-    const headingIds = { addPage: 'addHeading', photoPage: 'photoHeading', libraryPage: 'libraryHeading', playerCard: 'playerTitle' };
-    el(headingIds[pageId]).focus();
-}
-
-el('navAdd').addEventListener('click', () => showPage('addPage'));
-el('navPhoto').addEventListener('click', () => {
-    showPage('photoPage');
-    renderPhotoGallery();
-});
-el('navLibrary').addEventListener('click', () => showPage('libraryPage'));
-el('backToLibraryBtn').addEventListener('click', () => showPage('libraryPage'));
-el('scrollTopBtn').addEventListener('click', () => {
+listen('scrollTopBtn', 'click', () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
     el('backToLibraryBtn').focus({ preventScroll: true });
 });
@@ -543,12 +520,7 @@ function createPhotoCard(photo) {
     attachButton.className = 'btn success';
     attachButton.textContent = 'Priradiť k receptu';
     attachButton.addEventListener('click', () => {
-        pendingRecipePhotoId = photo.id;
-        el('pendingPhotoStatus').textContent = 'Fotografia sa priradí k receptu po jeho uložení. Môžete vložiť prepis z AI alebo recept uložiť len s názvom a fotkou.';
-        el('pendingPhotoStatus').classList.remove('hidden');
-        el('removePendingPhotoBtn').classList.remove('hidden');
-        showPage('addPage');
-        el('titleInput').focus();
+        window.location.href = `./index.html?photoId=${encodeURIComponent(photo.id)}`;
     });
     actions.appendChild(attachButton);
 
@@ -585,7 +557,7 @@ function createPhotoCard(photo) {
     return card;
 }
 
-el('removePendingPhotoBtn').addEventListener('click', () => {
+listen('removePendingPhotoBtn', 'click', () => {
     pendingRecipePhotoId = null;
     el('pendingPhotoStatus').textContent = '';
     el('pendingPhotoStatus').classList.add('hidden');
@@ -624,7 +596,7 @@ function renderPhotoAiSelector(photos, preferredPhotoId = '') {
     if (!photos.length) el('photoAiStatus').textContent = '';
 }
 
-el('photoAiSelect').addEventListener('change', () => {
+listen('photoAiSelect', 'change', () => {
     setPhotoAiButtonsDisabled(!el('photoAiSelect').value);
     el('photoAiStatus').textContent = '';
 });
@@ -688,7 +660,7 @@ async function copyPlainText(text) {
     }
 }
 
-el('copyPhotoToAiBtn').addEventListener('click', async () => {
+listen('copyPhotoToAiBtn', 'click', async () => {
     const status = el('photoAiStatus');
     if (!el('photoAiSelect').value) {
         status.textContent = 'Najprv vyberte fotografiu z galérie.';
@@ -771,7 +743,7 @@ if (el('copyPhotoPromptToAiBtn')) {
     });
 }
 
-el('photoInput').addEventListener('change', async (event) => {
+listen('photoInput', 'change', async (event) => {
     const file = event.target.files[0];
     if (!file) return;
     if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) {
@@ -977,11 +949,27 @@ async function saveToStorage() {
         alert(`Recepty sa nepodarilo uložiť: ${error.message || 'Úložisko prehliadača môže byť plné.'}`);
         return false;
     }
-    renderList();
+    if (el('recipeList')) renderList();
     return true;
 }
 
-el('saveBtn').addEventListener('click', async () => {
+async function updateRecipeFavorite(recipeId, isFavorite) {
+    if (!await waitForRecipesReady()) return false;
+    const previousRecipes = recipes;
+    recipes = recipes.map((recipe) =>
+        recipe.id === recipeId ? { ...recipe, isFavorite } : recipe
+    );
+    if (!await saveToStorage()) {
+        recipes = previousRecipes;
+        return false;
+    }
+    if (activeRecipe && activeRecipe.id === recipeId) {
+        activeRecipe = recipes.find((recipe) => recipe.id === recipeId);
+    }
+    return true;
+}
+
+listen('saveBtn', 'click', async () => {
     if (!await waitForRecipesReady()) return;
     const title = el('titleInput').value.trim();
     if (!title) return alert('Zadajte názov receptu.');
@@ -1002,8 +990,14 @@ el('saveBtn').addEventListener('click', async () => {
         ingredients: splitLines('ingredientsInput'),
         servings,
         photoIds: [...photoIds],
-        steps: splitLines('stepsInput')
+        steps: splitLines('stepsInput'),
+        isFavorite: editingRecipeId && activeRecipe ? activeRecipe.isFavorite === true : false
     };
+    if (prefs.categorizeRecipes) {
+        recipe.category = categorizeRecipe(recipe);
+    } else if (editingRecipeId && activeRecipe && RECIPE_CATEGORIES.includes(activeRecipe.category)) {
+        recipe.category = activeRecipe.category;
+    }
     const previousRecipes = recipes;
     if (editingRecipeId) {
         const recipeExists = recipes.some((savedRecipe) => savedRecipe.id === editingRecipeId);
@@ -1041,39 +1035,67 @@ function resetRecipeForm() {
     el('removePendingPhotoBtn').classList.add('hidden');
 }
 
-el('editBtn').addEventListener('click', () => {
-    if (!activeRecipe) return;
-    stopSpeech();
-    editingRecipeId = activeRecipe.id;
+function populateRecipeFormForEditing(recipe) {
+    activeRecipe = recipe;
+    editingRecipeId = recipe.id;
     el('addHeading').textContent = 'Upraviť recept';
     el('rawInput').value = [
-        activeRecipe.title,
+        recipe.title,
         '',
         'Suroviny:',
-        ...(activeRecipe.ingredients || []),
+        ...(recipe.ingredients || []),
         '',
-        ...(activeRecipe.servings ? [`Porcie v pôvodnom recepte: ${activeRecipe.servings}`] : []),
+        ...(recipe.servings ? [`Porcie v pôvodnom recepte: ${recipe.servings}`] : []),
         '',
         'Postup:',
-        ...(activeRecipe.steps || [])
+        ...(recipe.steps || [])
     ].join('\n');
-    el('titleInput').value = activeRecipe.title;
-    el('ingredientsInput').value = (activeRecipe.ingredients || []).join('\n');
-    el('servingsInput').value = activeRecipe.servings || '';
-    el('stepsInput').value = (activeRecipe.steps || []).join('\n');
+    el('titleInput').value = recipe.title;
+    el('ingredientsInput').value = (recipe.ingredients || []).join('\n');
+    el('servingsInput').value = recipe.servings || '';
+    el('stepsInput').value = (recipe.steps || []).join('\n');
     el('saveBtn').textContent = 'Uložiť zmeny';
     el('cancelEditBtn').classList.remove('hidden');
-    showPage('addPage');
     el('titleInput').focus();
+}
+
+function initializeAddPage() {
+    const params = new URLSearchParams(window.location.search);
+    pendingRecipePhotoId = params.get('photoId') || '';
+    if (pendingRecipePhotoId) {
+        el('pendingPhotoStatus').textContent = 'Fotografia sa priradí k receptu po jeho uložení. Môžete vložiť prepis z AI alebo recept uložiť len s názvom a fotkou.';
+        el('pendingPhotoStatus').classList.remove('hidden');
+        el('removePendingPhotoBtn').classList.remove('hidden');
+    }
+
+    const editId = params.get('edit');
+    if (!editId) return;
+    const recipe = recipes.find((savedRecipe) => String(savedRecipe.id) === editId);
+    if (!recipe) {
+        alert('Tento recept sa už nenašiel v uložených receptoch.');
+        window.location.replace('./library.html');
+        return;
+    }
+    populateRecipeFormForEditing(recipe);
+}
+
+listen('editBtn', 'click', () => {
+    if (!activeRecipe) return;
+    stopSpeech();
+    window.location.href = urlWithLibraryState(`./index.html?edit=${encodeURIComponent(activeRecipe.id)}`);
 });
 
-el('cancelEditBtn').addEventListener('click', () => {
+listen('cancelEditBtn', 'click', () => {
+    const destination = editingRecipeId
+        ? `./reader.html?id=${encodeURIComponent(editingRecipeId)}`
+        : './library.html';
     editingRecipeId = null;
     resetRecipeForm();
-    showPage(activeRecipe ? 'playerCard' : 'libraryPage');
+    window.location.href = urlWithLibraryState(destination);
 });
 
 let libraryPageNumber = 1;
+let selectedRecipeCategory = '';
 
 function normalizeSearchText(value) {
     return String(value || '')
@@ -1082,9 +1104,127 @@ function normalizeSearchText(value) {
         .replace(/[\u0300-\u036f]/g, '');
 }
 
+function getLibraryStateParams() {
+    const currentParams = new URLSearchParams(window.location.search);
+    const state = new URLSearchParams();
+    const search = el('recipeSearchInput')
+        ? el('recipeSearchInput').value.trim()
+        : currentParams.get('search') || '';
+    const category = el('recipeCategories')
+        ? selectedRecipeCategory
+        : currentParams.get('category') || '';
+    const source = el('recipeList')
+        ? document.body.dataset.page === 'favoritesPage' ? 'favorites' : 'library'
+        : currentParams.get('source') || 'library';
+    const page = el('recipeList')
+        ? libraryPageNumber
+        : Number(currentParams.get('page'));
+
+    if (search) state.set('search', search);
+    if (category) state.set('category', category);
+    if (source === 'favorites') state.set('source', source);
+    if (Number.isInteger(page) && page > 1) state.set('page', String(page));
+    return state;
+}
+
+function urlWithLibraryState(relativeUrl) {
+    const target = new URL(relativeUrl, window.location.href);
+    getLibraryStateParams().forEach((value, key) => target.searchParams.set(key, value));
+    return target.toString();
+}
+
+function recipeListUrlFromCurrentRoute() {
+    const source = getLibraryStateParams().get('source') === 'favorites' ? 'favorites' : 'library';
+    return urlWithLibraryState(`./${source}.html`);
+}
+
+const RECIPE_CATEGORIES = [
+    { name: 'Polievky', keywords: ['poliev', 'soup', 'vyvar', 'broth', 'ramen', 'minestrone', 'gazpacho'] },
+    { name: 'Dezerty', keywords: ['dezert', 'kolac', 'tort', 'zakus', 'buchta', 'babovk', 'puding', 'muffin', 'cookie', 'cake', 'brownie', 'cheesecake', 'zmrzlin', 'ice cream', 'sorbet'] },
+    { name: 'Šaláty', keywords: ['salat', 'salad', 'coleslaw'] },
+    { name: 'Raňajky', keywords: ['ranajk', 'breakfast', 'omelet', 'kasa', 'porridge', 'granola', 'lievan', 'palacink'] },
+    { name: 'Prílohy', keywords: ['priloha', 'side dish', 'zemiakova kasa', 'mashed potato', 'ryza', 'couscous'] },
+    { name: 'Hlavné jedlá', keywords: ['hlavne jedl', 'main course', 'obed', 'vecer', 'cestovin', 'pasta', 'lasagn', 'pizza', 'burger', 'rezn', 'steak', 'schnitz', 'maso', 'kurac', 'bravcov', 'hovadz', 'losos', 'ryb', 'fasir', 'plnene paprik', 'zape', 'casserole', 'stew', 'rizot', 'risotto', 'gulas', 'kari', 'curry', 'halusk', 'pirohy', 'knedl', 'smazen', 'pecen', 'gril', 'pstruh'] },
+    { name: 'Predjedlá a chuťovky', keywords: ['predjed', 'appetizer', 'snack', 'chutovk', 'natierk', 'pomazank', 'hummus', 'bruschetta'] },
+    { name: 'Omáčky', keywords: ['omack', 'sauce', 'dressing', 'pesto', 'dip'] },
+    { name: 'Nápoje', keywords: ['napoj', 'drink', 'smoothie', 'limonad', 'juice', 'dzus', 'caj', 'tea', 'lemonade', 'koktejl', 'cocktail'] },
+    { name: 'Ostatné', keywords: [] }
+];
+
+function normalizeCategoryText(value) {
+    return normalizeSearchText(value).replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function containsCategoryKeyword(text, keyword) {
+    const normalizedKeyword = normalizeCategoryText(keyword);
+    const words = text.split(' ');
+    const parts = normalizedKeyword.split(' ');
+    return words.some((word, index) =>
+        parts.every((part, offset) => words[index + offset] && words[index + offset].startsWith(part))
+    );
+}
+
+function categorizeRecipe(recipe) {
+    const title = normalizeCategoryText(recipe.title);
+    const category = RECIPE_CATEGORIES.find((item) =>
+        item.name !== 'Ostatné' && item.keywords.some((keyword) => containsCategoryKeyword(title, keyword))
+    );
+    return category ? category.name : 'Ostatné';
+}
+
 function recipeMatchesQuery(recipe, normalizedQuery) {
     if (!normalizedQuery) return true;
     return normalizeSearchText(recipe.title).includes(normalizedQuery);
+}
+
+function initializeLibraryPage() {
+    const params = new URLSearchParams(window.location.search);
+    el('recipeSearchInput').value = params.get('search') || '';
+    selectedRecipeCategory = params.get('category') || '';
+    const page = Number(params.get('page'));
+    if (Number.isInteger(page) && page > 1) libraryPageNumber = page;
+}
+
+function renderRecipeCategories() {
+    const container = el('recipeCategories');
+    if (!container) return;
+    container.innerHTML = '';
+    const counts = new Map();
+    recipes.forEach((recipe) => {
+        if (RECIPE_CATEGORIES.some((category) => category.name === recipe.category)) {
+            counts.set(recipe.category, (counts.get(recipe.category) || 0) + 1);
+        }
+    });
+
+    if (counts.size && !prefs.categorizeRecipes) {
+        prefs.categorizeRecipes = true;
+        writeStorageItem(PREFS_KEY, prefs);
+    }
+    if (!prefs.categorizeRecipes || !counts.size) {
+        container.classList.add('hidden');
+        return;
+    }
+
+    if (selectedRecipeCategory && !counts.has(selectedRecipeCategory)) selectedRecipeCategory = '';
+    container.classList.remove('hidden');
+    const addCategoryButton = (name, value, count) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'recipe-category';
+        button.textContent = `${name} (${count})`;
+        button.setAttribute('aria-pressed', String(selectedRecipeCategory === value));
+        button.addEventListener('click', () => {
+            selectedRecipeCategory = value;
+            libraryPageNumber = 1;
+            renderList();
+        });
+        container.appendChild(button);
+    };
+
+    addCategoryButton('Všetky', '', recipes.length);
+    RECIPE_CATEGORIES.forEach(({ name }) => {
+        if (counts.has(name)) addCategoryButton(name, name, counts.get(name));
+    });
 }
 
 function renderPagination(totalPages) {
@@ -1107,7 +1247,7 @@ function renderPagination(totalPages) {
         if (libraryPageNumber > 1) {
             libraryPageNumber--;
             renderList();
-            el('libraryHeading').focus();
+            (el('libraryHeading') || el('favoritesHeading')).focus();
         }
     });
 
@@ -1125,7 +1265,7 @@ function renderPagination(totalPages) {
         if (libraryPageNumber < totalPages) {
             libraryPageNumber++;
             renderList();
-            el('libraryHeading').focus();
+            (el('libraryHeading') || el('favoritesHeading')).focus();
         }
     });
 
@@ -1137,11 +1277,16 @@ function renderPagination(totalPages) {
 function renderList() {
     const container = el('recipeList');
     container.innerHTML = '';
-    if (!recipes.length) {
+    renderRecipeCategories();
+    const favoritesOnly = document.body.dataset.page === 'favoritesPage';
+    const listRecipes = favoritesOnly ? recipes.filter((recipe) => recipe.isFavorite === true) : recipes;
+    if (!listRecipes.length) {
         libraryPageNumber = 1;
         renderPagination(0);
         const emptyMessage = document.createElement('p');
-        emptyMessage.textContent = 'Zatiaľ nie sú uložené žiadne recepty.';
+        emptyMessage.textContent = favoritesOnly
+            ? 'Zatiaľ nemáte žiadne obľúbené recepty.'
+            : 'Zatiaľ nie sú uložené žiadne recepty.';
         container.appendChild(emptyMessage);
         return;
     }
@@ -1150,9 +1295,12 @@ function renderList() {
     const rawQuery = searchInput ? searchInput.value.trim() : '';
     const normalizedQuery = normalizeSearchText(rawQuery);
 
-    const visibleRecipes = [...recipes]
+    const visibleRecipes = [...listRecipes]
         .sort((a, b) => a.title.localeCompare(b.title, 'sk', { sensitivity: 'base' }))
-        .filter((recipe) => recipeMatchesQuery(recipe, normalizedQuery));
+        .filter((recipe) =>
+            recipeMatchesQuery(recipe, normalizedQuery) &&
+            (!selectedRecipeCategory || recipe.category === selectedRecipeCategory)
+        );
 
     if (!visibleRecipes.length) {
         libraryPageNumber = 1;
@@ -1171,13 +1319,34 @@ function renderList() {
     const pageRecipes = visibleRecipes.slice(startIndex, startIndex + RECIPES_PER_PAGE);
 
     pageRecipes.forEach((r) => {
+        const row = document.createElement('div');
+        row.className = 'recipe-item-row';
         const btn = document.createElement('button');
         btn.className = 'recipe-item';
         btn.type = 'button';
         btn.textContent = r.title;
         btn.setAttribute('aria-label', `Čítať recept: ${r.title}`);
         btn.onclick = () => openRecipe(r);
-        container.appendChild(btn);
+
+        const favoriteLabel = document.createElement('label');
+        favoriteLabel.className = 'favorite-toggle';
+        const favoriteCheckbox = document.createElement('input');
+        favoriteCheckbox.type = 'checkbox';
+        favoriteCheckbox.checked = r.isFavorite === true;
+        favoriteCheckbox.setAttribute(
+            'aria-label',
+            `${favoriteCheckbox.checked ? 'Odobrať' : 'Pridať'} ${r.title} ${favoriteCheckbox.checked ? 'z' : 'do'} obľúbených`
+        );
+        favoriteCheckbox.addEventListener('change', async () => {
+            const updated = await updateRecipeFavorite(r.id, favoriteCheckbox.checked);
+            if (!updated) favoriteCheckbox.checked = r.isFavorite === true;
+        });
+        const favoriteText = document.createElement('span');
+        favoriteText.textContent = 'Obľúbený';
+        favoriteLabel.append(favoriteCheckbox, favoriteText);
+
+        row.append(btn, favoriteLabel);
+        container.appendChild(row);
     });
 
     renderPagination(totalPages);
@@ -1190,9 +1359,59 @@ if (el('recipeSearchInput')) {
     });
 }
 
+listen('categorizeRecipesBtn', 'click', async () => {
+    if (!await waitForRecipesReady()) return;
+    if (!recipes.length) {
+        el('backupStatus').textContent = 'Najprv pridajte aspoň jeden recept.';
+        return;
+    }
+
+    const button = el('categorizeRecipesBtn');
+    const previousRecipes = recipes;
+    button.disabled = true;
+    el('backupStatus').textContent = 'Roztrieďujú sa recepty podľa názvu…';
+    try {
+        recipes = recipes.map((recipe) => ({ ...recipe, category: categorizeRecipe(recipe) }));
+        await saveStoredRecipes(recipes);
+        prefs.categorizeRecipes = true;
+        writeStorageItem(PREFS_KEY, prefs);
+        selectedRecipeCategory = '';
+        renderList();
+        el('backupStatus').textContent = `Roztriedených receptov: ${recipes.length}. Nezaradené názvy nájdete v kategórii Ostatné.`;
+    } catch (error) {
+        recipes = previousRecipes;
+        console.error('Failed to categorize recipes:', error);
+        renderList();
+        el('backupStatus').textContent = `Roztriedenie receptov sa nepodarilo: ${error.message}`;
+    } finally {
+        button.disabled = false;
+    }
+});
+
 function openRecipe(recipe) {
+    if (!el('playerCard')) {
+        window.location.href = urlWithLibraryState(`./reader.html?id=${encodeURIComponent(recipe.id)}`);
+        return;
+    }
     stopSpeech();
     activeRecipe = recipe;
+    const returnToFavorites = getLibraryStateParams().get('source') === 'favorites';
+    el('backToLibraryBtn').href = recipeListUrlFromCurrentRoute();
+    el('backToLibraryBtn').textContent = returnToFavorites
+        ? 'Späť k obľúbeným'
+        : 'Späť k uloženým receptom';
+    const currentNavLink = document.querySelector('.main-nav a[aria-current="page"]');
+    const returnNavLink = document.querySelector(
+        `.main-nav a[href="./${returnToFavorites ? 'favorites' : 'library'}.html"]`
+    );
+    if (currentNavLink && currentNavLink !== returnNavLink) currentNavLink.removeAttribute('aria-current');
+    if (returnNavLink) returnNavLink.setAttribute('aria-current', 'page');
+    el('recipeFavoriteCheckbox').disabled = false;
+    el('recipeFavoriteCheckbox').checked = recipe.isFavorite === true;
+    el('recipeFavoriteLabel').textContent = recipe.isFavorite === true
+        ? 'Odobrať z obľúbených'
+        : 'Pridať do obľúbených';
+    el('recipeFavoriteStatus').textContent = '';
     resetServingsCalculator();
     resetShoppingList();
     el('playerTitle').textContent = recipe.title;
@@ -1211,8 +1430,23 @@ function openRecipe(recipe) {
     renderScaledIngredients();
     renderRecipePhotos(recipe);
     el('currentLine').textContent = 'Ťuknite na Čítať suroviny alebo Čítať postup.';
-    showPage('playerCard');
+    el('playerTitle').focus();
 }
+
+listen('recipeFavoriteCheckbox', 'change', async (event) => {
+    if (!activeRecipe) return;
+    const updated = await updateRecipeFavorite(activeRecipe.id, event.target.checked);
+    if (!updated) {
+        event.target.checked = activeRecipe?.isFavorite === true;
+        return;
+    }
+    el('recipeFavoriteLabel').textContent = activeRecipe.isFavorite
+        ? 'Odobrať z obľúbených'
+        : 'Pridať do obľúbených';
+    el('recipeFavoriteStatus').textContent = activeRecipe.isFavorite
+        ? 'Recept bol pridaný medzi obľúbené.'
+        : 'Recept bol odobratý z obľúbených.';
+});
 
 function resetServingsCalculator() {
     el('showServingsBtn').setAttribute('aria-expanded', 'false');
@@ -1451,7 +1685,7 @@ function openServingsPanel() {
     renderScaledIngredients();
 }
 
-el('showServingsBtn').addEventListener('click', () => {
+listen('showServingsBtn', 'click', () => {
     const panel = el('servingsPanel');
     if (!panel.classList.contains('hidden')) {
         resetServingsCalculator();
@@ -1461,7 +1695,7 @@ el('showServingsBtn').addEventListener('click', () => {
     el('desiredServingsInput').focus();
 });
 
-el('showShoppingListBtn').addEventListener('click', () => {
+listen('showShoppingListBtn', 'click', () => {
     const button = el('showShoppingListBtn');
     const panel = el('shoppingListPanel');
     if (!panel.classList.contains('hidden')) {
@@ -1477,7 +1711,7 @@ el('showShoppingListBtn').addEventListener('click', () => {
     renderShoppingList();
 });
 
-el('copyShoppingListBtn').addEventListener('click', async () => {
+listen('copyShoppingListBtn', 'click', async () => {
     if (!shoppingListText) return;
     try {
         await navigator.clipboard.writeText(shoppingListText);
@@ -1505,12 +1739,12 @@ el('copyShoppingListBtn').addEventListener('click', async () => {
     }
 });
 
-el('desiredServingsInput').addEventListener('input', () => {
+listen('desiredServingsInput', 'input', () => {
     renderScaledIngredients();
     if (!el('shoppingListPanel').classList.contains('hidden')) renderShoppingList();
 });
 
-el('deleteBtn').addEventListener('click', async () => {
+listen('deleteBtn', 'click', async () => {
     if (!await waitForRecipesReady()) return;
     if (!activeRecipe) return;
     if (!confirm(`Odstrániť recept „${activeRecipe.title}“?`)) return;
@@ -1522,11 +1756,11 @@ el('deleteBtn').addEventListener('click', async () => {
         return;
     }
     activeRecipe = null;
-    showPage('libraryPage');
+    window.location.href = urlWithLibraryState('./library.html');
 });
 
 // --- Export / Import JSON ---
-el('exportBtn').addEventListener('click', async () => {
+listen('exportBtn', 'click', async () => {
     if (!await waitForRecipesReady()) return;
     const exportButton = el('exportBtn');
     const fileName = `recepty-zaloha-${new Date().toISOString().slice(0, 10)}.json`;
@@ -1578,7 +1812,7 @@ el('exportBtn').addEventListener('click', async () => {
     }
 });
 
-el('importInput').addEventListener('change', (event) => {
+listen('importInput', 'change', (event) => {
     const input = event.target;
     const file = input.files[0];
     if (!file) return;
@@ -1623,7 +1857,8 @@ el('importInput').addEventListener('change', (event) => {
                 (recipe.servings !== undefined && recipe.servings !== null &&
                     (!Number.isInteger(recipe.servings) || recipe.servings < 1)) ||
                 (recipe.photoIds !== undefined &&
-                    (!Array.isArray(recipe.photoIds) || !recipe.photoIds.every((photoId) => typeof photoId === 'string')))
+                    (!Array.isArray(recipe.photoIds) || !recipe.photoIds.every((photoId) => typeof photoId === 'string'))) ||
+                (recipe.isFavorite !== undefined && typeof recipe.isFavorite !== 'boolean')
             )) {
                 throw new Error('Záloha obsahuje neplatné údaje o recepte.');
             }
@@ -1676,7 +1911,13 @@ el('importInput').addEventListener('change', (event) => {
                     ingredients: recipe.ingredients,
                     servings: Number.isInteger(recipe.servings) ? recipe.servings : null,
                     photoIds: recipe.photoIds || [],
-                    steps: recipe.steps
+                    steps: recipe.steps,
+                    isFavorite: recipe.isFavorite === true,
+                    ...(
+                        RECIPE_CATEGORIES.some((category) => category.name === recipe.category)
+                            ? { category: recipe.category }
+                            : prefs.categorizeRecipes ? { category: categorizeRecipe(recipe) } : {}
+                    )
                 });
             });
 
@@ -1732,11 +1973,13 @@ function releaseScreenWakeLock() {
     sentinel.release().catch(() => {});
 }
 
-document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && isSpeaking) {
-        acquireScreenWakeLock();
-    }
-});
+if (el('playerCard')) {
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && isSpeaking) {
+            acquireScreenWakeLock();
+        }
+    });
+}
 
 function stopSpeech() {
     speechRequestId++;
@@ -1807,22 +2050,22 @@ function startSection(items) {
     speakCurrent();
 }
 
-el('readIngredientsBtn').onclick = () => startSection(activeRecipe?.ingredients);
-el('readStepsBtn').onclick = () => startSection(activeRecipe?.steps);
+listen('readIngredientsBtn', 'click', () => startSection(activeRecipe?.ingredients));
+listen('readStepsBtn', 'click', () => startSection(activeRecipe?.steps));
 
-el('playPauseBtn').onclick = () => {
+listen('playPauseBtn', 'click', () => {
     if (isSpeaking) stopSpeech();
     else speakCurrent();
-};
-el('repeatBtn').onclick = () => speakCurrent(isSpeaking);
-el('prevBtn').onclick = () => {
+});
+listen('repeatBtn', 'click', () => speakCurrent(isSpeaking));
+listen('prevBtn', 'click', () => {
     if (queueIndex > 0) queueIndex--;
     speakCurrent(isSpeaking);
-};
-el('nextBtn').onclick = () => {
+});
+listen('nextBtn', 'click', () => {
     if (queueIndex < queue.length - 1) queueIndex++;
     speakCurrent(isSpeaking);
-};
+});
 
 async function loadStarterRecipesIfNeeded() {
     try {
@@ -1885,7 +2128,7 @@ async function loadStarterRecipesIfNeeded() {
             const updatedRecipes = [...additions, ...recipes];
             await saveStoredRecipes(updatedRecipes);
             recipes = updatedRecipes;
-            renderList();
+            if (el('recipeList')) renderList();
         }
         if (trackedChanged) {
             writeStorageItem(STARTER_IDS_KEY, [...importedStarterIds]);
@@ -1896,15 +2139,25 @@ async function loadStarterRecipesIfNeeded() {
     }
 }
 
-el('recipeList').textContent = 'Načítavajú sa recepty…';
+if (el('recipeList')) el('recipeList').textContent = 'Načítavajú sa recepty…';
 recipesReadyPromise = (async () => {
     try {
         recipes = await loadRecipes();
         recipesReady = true;
-        renderList();
+        if (el('recipeList')) initializeLibraryPage();
         await loadStarterRecipesIfNeeded();
+        if (el('recipeList')) renderList();
+        if (el('addPage')) initializeAddPage();
+        if (el('photoGallery')) await renderPhotoGallery();
+        if (el('playerCard')) {
+            const recipeId = new URLSearchParams(window.location.search).get('id');
+            const recipe = recipes.find((savedRecipe) => String(savedRecipe.id) === recipeId);
+            if (recipe) openRecipe(recipe);
+            else window.location.replace('./library.html');
+        }
     } catch (error) {
         console.error('Failed to initialize recipe storage:', error);
-        el('recipeList').textContent = `Recepty sa nepodarilo načítať: ${error.message}`;
+        if (el('recipeList')) el('recipeList').textContent = `Recepty sa nepodarilo načítať: ${error.message}`;
+        if (el('currentLine')) el('currentLine').textContent = `Recepty sa nepodarilo načítať: ${error.message}`;
     }
 })();

@@ -46,6 +46,13 @@ body[data-page="playerCard"] {
     --page-accent: #38d9e0;
 }
 
+body[data-page="favoritesPage"] {
+    --page-bg: #2a1020;
+    --page-card: #42182f;
+    --page-border: #f4a3c7;
+    --page-accent: #ff5fa2;
+}
+
 * {
     box-sizing: border-box;
 }
@@ -96,6 +103,13 @@ select {
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
+}
+
+.main-nav .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
 }
 
 .container {
@@ -260,9 +274,68 @@ textarea {
     margin: 0.75rem 0 1rem;
 }
 
+.recipe-categories {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0.75rem 0;
+}
+
+.recipe-categories.hidden {
+    display: none;
+}
+
+.recipe-category {
+    min-height: 2.5rem;
+    padding: 0.4rem 0.7rem;
+    border: 2px solid var(--border);
+    border-radius: 999px;
+    background: var(--secondary);
+    color: var(--text);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.recipe-category[aria-pressed="true"] {
+    background: var(--primary);
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+}
+
 .recipe-list {
     display: grid;
     gap: 0.65rem;
+}
+
+.recipe-item-row {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+.recipe-item-row .recipe-item {
+    flex: 1;
+    min-width: 0;
+}
+
+.favorite-toggle {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    cursor: pointer;
+}
+
+.favorite-toggle input[type="checkbox"] {
+    width: 1.35rem;
+    height: 1.35rem;
+    min-height: 0;
+    margin: 0;
+    accent-color: var(--page-accent);
+}
+
+.player-favorite {
+    margin: 0.65rem 0;
 }
 
 .pagination {
@@ -343,6 +416,12 @@ textarea {
 
 .player {
     padding-bottom: 4.5rem;
+}
+
+.player > #backToLibraryBtn {
+    display: flex;
+    width: fit-content;
+    margin-bottom: 1rem;
 }
 
 .scroll-top-btn {
