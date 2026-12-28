@@ -18,18 +18,6 @@ const listen = (id, eventName, handler) => {
     if (target) target.addEventListener(eventName, handler);
 };
 
-function updateReaderBackButtonPosition() {
-    const topbar = document.querySelector('.topbar');
-    const backButton = el('backToLibraryBtn');
-    if (!topbar || !backButton) return;
-    backButton.style.setProperty('--reader-back-top', `${topbar.offsetHeight + 12}px`);
-}
-
-if (el('backToLibraryBtn')) {
-    updateReaderBackButtonPosition();
-    window.addEventListener('resize', updateReaderBackButtonPosition);
-}
-
 function loadStoredPrefs() {
     const defaults = { voiceURI: '', rate: 1.0, categorizeRecipes: false };
     try {
@@ -38,7 +26,7 @@ function loadStoredPrefs() {
         const rate = Number(parsed.rate);
         return {
             voiceURI: typeof parsed.voiceURI === 'string' ? parsed.voiceURI : '',
-            rate: Number.isFinite(rate) && rate >= 0.6 && rate <= 3 ? rate : 1.0,
+            rate: Number.isFinite(rate) && rate >= 1 && rate <= 2 ? rate : 1.0,
             categorizeRecipes: parsed.categorizeRecipes === true
         };
     } catch {
@@ -128,21 +116,17 @@ if (el('voiceSelect')) {
     speechSynthesis.onvoiceschanged = loadVoices;
     loadVoices();
 
-    el('speedSlider').value = prefs.rate;
-    el('speedValue').textContent = `${Number(prefs.rate).toFixed(1)}x`;
+    prefs.rate = Number(Number(prefs.rate).toFixed(1));
+    el('speedSelect').value = prefs.rate.toFixed(1);
 
     el('voiceSelect').addEventListener('change', (e) => {
         prefs.voiceURI = e.target.value;
         writeStorageItem(PREFS_KEY, prefs);
     });
 
-    el('speedSlider').addEventListener('input', (e) => {
+    el('speedSelect').addEventListener('change', (e) => {
         prefs.rate = parseFloat(e.target.value);
-        el('speedValue').textContent = `${prefs.rate.toFixed(1)}x`;
         writeStorageItem(PREFS_KEY, prefs);
-    });
-
-    el('speedSlider').addEventListener('change', () => {
         if (isSpeaking) speakCurrent(true);
     });
 }
@@ -276,11 +260,6 @@ function populateRecipeFieldsFromText(text) {
 }
 
 listen('parseBtn', 'click', () => populateRecipeFieldsFromText(el('rawInput').value));
-
-listen('scrollTopBtn', 'click', () => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    el('backToLibraryBtn').focus({ preventScroll: true });
-});
 
 // --- Tlačidlo: Skopírovať pre AI ---
 const AI_TEMPLATE = (rawRecipe) => {

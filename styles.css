@@ -101,12 +101,13 @@ select {
 .reader-back-btn {
     position: fixed;
     z-index: 3;
-    left: max(0.5rem, env(safe-area-inset-left));
-    top: var(--reader-back-top, 6rem);
+    right: max(1rem, env(safe-area-inset-right));
+    bottom: max(1rem, env(safe-area-inset-bottom));
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
     width: fit-content;
+    min-height: 3.5rem;
     text-decoration: none;
 }
 
@@ -494,26 +495,6 @@ textarea {
 
 .player {
     padding-bottom: 4.5rem;
-}
-
-.scroll-top-btn {
-    position: fixed;
-    right: 1rem;
-    bottom: max(1rem, env(safe-area-inset-bottom));
-    z-index: 2;
-    min-width: 3.5rem;
-    min-height: 3.5rem;
-    padding: 0;
-    border-radius: 50%;
-    background: #000000;
-    color: #ffffff;
-    border: 3px solid var(--page-accent);
-    font-size: 1.6rem;
-    line-height: 1;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.7);
 }
 
 .player-grid,
