@@ -268,10 +268,22 @@ textarea {
     min-height: 1.6em;
 }
 
+.recipe-filters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 0.75rem;
+    margin: 0.75rem 0 0.5rem;
+}
+
 .recipe-search {
     display: grid;
     gap: 0.35rem;
-    margin: 0.75rem 0 1rem;
+}
+
+.recipe-results-count {
+    margin: 0 0 0.75rem;
+    color: var(--muted-text);
+    font-size: 0.95rem;
 }
 
 .recipe-categories {

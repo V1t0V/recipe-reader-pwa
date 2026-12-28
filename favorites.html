@@ -30,10 +30,22 @@
         <section id="favoritesPage" class="page card" aria-labelledby="favoritesHeading">
             <h2 id="favoritesHeading" tabindex="-1">Obľúbené recepty</h2>
             <p>Tu nájdete recepty, ktoré ste označili ako obľúbené.</p>
-            <div class="recipe-search">
-                <label for="recipeSearchInput">Hľadať obľúbený recept</label>
-                <input id="recipeSearchInput" type="search" placeholder="Zadajte názov receptu..." autocomplete="off" />
+            <div class="recipe-filters">
+                <div class="recipe-search">
+                    <label for="recipeSearchInput">Hľadať v názve, surovinách a postupe</label>
+                    <input id="recipeSearchInput" type="search" placeholder="Napr. zemiaky, cesnak..." autocomplete="off" />
+                </div>
+                <label for="recipeSortSelect">Zoradiť podľa
+                    <select id="recipeSortSelect">
+                        <option value="title-asc">Názov (A – Z)</option>
+                        <option value="title-desc">Názov (Z – A)</option>
+                        <option value="category">Typ jedla</option>
+                        <option value="servings-asc">Počet porcií (najmenej)</option>
+                        <option value="servings-desc">Počet porcií (najviac)</option>
+                    </select>
+                </label>
             </div>
+            <p id="recipeResultsCount" class="recipe-results-count" role="status" aria-live="polite"></p>
             <div id="recipeList" class="recipe-list"></div>
             <nav id="recipePagination" class="pagination hidden" aria-label="Stránkovanie obľúbených receptov"></nav>
         </section>

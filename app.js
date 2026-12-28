@@ -50,6 +50,7 @@ async function waitForRecipesReady() {
 }
 
 let recipes = [];
+let favoriteUpdateQueue = Promise.resolve();
 let prefs = loadStoredPrefs();
 let recipesReady = false;
 let recipesReadyPromise = Promise.resolve();
@@ -389,6 +390,10 @@ function saveStoredRecipes(value) {
         value.forEach((recipe) => store.put(recipe));
         return null;
     });
+}
+
+function saveStoredRecipe(value) {
+    return withObjectStore('recipes', 'readwrite', (store) => store.put(value));
 }
 
 async function loadRecipes() {
@@ -953,20 +958,31 @@ async function saveToStorage() {
     return true;
 }
 
-async function updateRecipeFavorite(recipeId, isFavorite) {
-    if (!await waitForRecipesReady()) return false;
-    const previousRecipes = recipes;
-    recipes = recipes.map((recipe) =>
-        recipe.id === recipeId ? { ...recipe, isFavorite } : recipe
-    );
-    if (!await saveToStorage()) {
-        recipes = previousRecipes;
-        return false;
-    }
-    if (activeRecipe && activeRecipe.id === recipeId) {
-        activeRecipe = recipes.find((recipe) => recipe.id === recipeId);
-    }
-    return true;
+function updateRecipeFavorite(recipeId, isFavorite) {
+    const persistFavorite = async () => {
+        if (!await waitForRecipesReady()) return false;
+        const previousRecipe = recipes.find((recipe) => recipe.id === recipeId);
+        if (!previousRecipe) return false;
+        if (previousRecipe.isFavorite === isFavorite) return true;
+
+        const updatedRecipe = { ...previousRecipe, isFavorite };
+        recipes = recipes.map((recipe) => recipe.id === recipeId ? updatedRecipe : recipe);
+        try {
+            await saveStoredRecipe(updatedRecipe);
+        } catch (error) {
+            console.error('Failed to save recipe favorite to IndexedDB:', error);
+            alert(`Obľúbený recept sa nepodarilo uložiť: ${error.message || 'Úložisko prehliadača môže byť plné.'}`);
+            recipes = recipes.map((recipe) => recipe.id === recipeId ? previousRecipe : recipe);
+            return false;
+        }
+        if (activeRecipe && activeRecipe.id === recipeId) activeRecipe = updatedRecipe;
+        if (document.body.dataset.page === 'favoritesPage') renderList();
+        return true;
+    };
+
+    const queuedUpdate = favoriteUpdateQueue.then(persistFavorite, persistFavorite);
+    favoriteUpdateQueue = queuedUpdate.then(() => undefined, () => undefined);
+    return queuedUpdate;
 }
 
 listen('saveBtn', 'click', async () => {
@@ -1096,6 +1112,15 @@ listen('cancelEditBtn', 'click', () => {
 
 let libraryPageNumber = 1;
 let selectedRecipeCategory = '';
+let librarySortOrder = 'title-asc';
+
+const RECIPE_SORT_ORDERS = new Set([
+    'title-asc',
+    'title-desc',
+    'category',
+    'servings-asc',
+    'servings-desc'
+]);
 
 function normalizeSearchText(value) {
     return String(value || '')
@@ -1110,6 +1135,9 @@ function getLibraryStateParams() {
     const search = el('recipeSearchInput')
         ? el('recipeSearchInput').value.trim()
         : currentParams.get('search') || '';
+    const sort = el('recipeSortSelect')
+        ? el('recipeSortSelect').value
+        : currentParams.get('sort') || '';
     const category = el('recipeCategories')
         ? selectedRecipeCategory
         : currentParams.get('category') || '';
@@ -1121,6 +1149,7 @@ function getLibraryStateParams() {
         : Number(currentParams.get('page'));
 
     if (search) state.set('search', search);
+    if (sort && sort !== 'title-asc') state.set('sort', sort);
     if (category) state.set('category', category);
     if (source === 'favorites') state.set('source', source);
     if (Number.isInteger(page) && page > 1) state.set('page', String(page));
@@ -1138,16 +1167,161 @@ function recipeListUrlFromCurrentRoute() {
     return urlWithLibraryState(`./${source}.html`);
 }
 
+const FALLBACK_RECIPE_CATEGORY = 'Domáce základy a špeciality';
 const RECIPE_CATEGORIES = [
-    { name: 'Polievky', keywords: ['poliev', 'soup', 'vyvar', 'broth', 'ramen', 'minestrone', 'gazpacho'] },
-    { name: 'Dezerty', keywords: ['dezert', 'kolac', 'tort', 'zakus', 'buchta', 'babovk', 'puding', 'muffin', 'cookie', 'cake', 'brownie', 'cheesecake', 'zmrzlin', 'ice cream', 'sorbet'] },
+    {
+        name: 'Polievky',
+        keywords: [
+            'poliev', 'soup', 'vyvar', 'broth', 'ramen', 'minestrone', 'gazpacho',
+            'kapustnica', 'borst', 'borsc', 'ciorba', 'kulajda', 'demikat',
+            'drstkova', 'chowder', 'pho', 'tom yum', 'cesnacka'
+        ]
+    },
+    {
+        name: 'Raňajky',
+        keywords: [
+            'ranajk', 'breakfast', 'omelet', 'kasa', 'porridge', 'granola',
+            'lievan', 'palacink', 'vafle', 'trhanec', 'prazenica', 'syrnik',
+            'ovsene vlocky'
+        ]
+    },
+    {
+        name: 'Hlavné jedlá',
+        keywords: [
+            'hlavne jedl', 'main course', 'obed', 'vecer', 'cestovin', 'pasta',
+            'lasagn', 'pizza', 'burger', 'rezn', 'rezen', 'steak', 'schnitz',
+            'maso', 'kurac', 'kurc', 'kura', 'morc', 'bravcov', 'hovadz',
+            'jahnac', 'kac', 'hus', 'zajac', 'kralik', 'krkovi', 'panenka',
+            'pecienk', 'losos', 'ryb', 'tresk', 'kapr', 'kapor', 'krevety',
+            'sardink', 'hliva', 'fasir', 'karbonat', 'cicer', 'tofu', 'bulgur',
+            'quinoa', 'kuskus', 'sosovic', 'fazu', 'dal', 'plack', 'plnene paprik',
+            'kolozvarska kapusta', 'zape', 'casserole', 'stew', 'rizot', 'risotto',
+            'gulas', 'kari', 'curry', 'chilli', 'cili', 'ratatouille', 'caponata',
+            'carbonara', 'cannelloni', 'gnocchi', 'spag', 'saltimbocca', 'coniglio',
+            'con carne', 'cevabcici', 'cebur', 'panzerott', 'schlutzkrapfen',
+            'pirohy', 'pirozh', 'knedl', 'halusk', 'strapack', 'granadir',
+            'granadiersky', 'jaternice', 'krvavnicky', 'klobasa', 'rebierk',
+            'rostenk', 'svieckova', 'zraz', 'mlete maso', 'mleteho masa', 'tuniak',
+            'spekac', 'hotdog', 'sendvic', 'medailon', 'huspenina', 'leco',
+            'smazen', 'pecen', 'gril', 'pstruh', 'frittata', 'sojove kocky',
+            'mozzarella in carrozza', 'karfiolove kotlet', 'kapustove kotlet',
+            'papriky plnene', 'kacacie', 'husacia'
+        ]
+    },
     { name: 'Šaláty', keywords: ['salat', 'salad', 'coleslaw'] },
-    { name: 'Raňajky', keywords: ['ranajk', 'breakfast', 'omelet', 'kasa', 'porridge', 'granola', 'lievan', 'palacink'] },
-    { name: 'Prílohy', keywords: ['priloha', 'side dish', 'zemiakova kasa', 'mashed potato', 'ryza', 'couscous'] },
-    { name: 'Hlavné jedlá', keywords: ['hlavne jedl', 'main course', 'obed', 'vecer', 'cestovin', 'pasta', 'lasagn', 'pizza', 'burger', 'rezn', 'steak', 'schnitz', 'maso', 'kurac', 'bravcov', 'hovadz', 'losos', 'ryb', 'fasir', 'plnene paprik', 'zape', 'casserole', 'stew', 'rizot', 'risotto', 'gulas', 'kari', 'curry', 'halusk', 'pirohy', 'knedl', 'smazen', 'pecen', 'gril', 'pstruh'] },
-    { name: 'Predjedlá a chuťovky', keywords: ['predjed', 'appetizer', 'snack', 'chutovk', 'natierk', 'pomazank', 'hummus', 'bruschetta'] },
-    { name: 'Omáčky', keywords: ['omack', 'sauce', 'dressing', 'pesto', 'dip'] },
-    { name: 'Nápoje', keywords: ['napoj', 'drink', 'smoothie', 'limonad', 'juice', 'dzus', 'caj', 'tea', 'lemonade', 'koktejl', 'cocktail'] },
+    {
+        name: 'Prílohy',
+        keywords: [
+            'priloha', 'side dish', 'zemiakova kasa', 'mashed potato', 'ryza',
+            'couscous', 'gratin', 'hranolk', 'frico', 'fuc', 'posuch', 'privarok',
+            'pyre', 'pire', 'dusen kapusta', 'opekane zemiaky', 'zemiak',
+            'kapusta', 'zeleninove hranolky', 'dusen zelenina', 'restovana zelenina',
+            'opekane huby', 'opecene huby', 'chips', 'cuket', 'karfiol', 'kukuric',
+            'cuketa', 'zemiaky'
+        ]
+    },
+    {
+        name: 'Predjedlá a chuťovky',
+        keywords: [
+            'predjed', 'appetizer', 'snack', 'chutovk', 'natierk', 'pomazank',
+            'hummus', 'bruschetta', 'jednohub', 'chlebicky', 'canape', 'tapas',
+            'crostini', 'pohosten', 'plnene vajick', 'syrove kocky', 'sunkove rolk',
+            'slane tycink', 'cibulove kvety', 'cibulove kruzky', 'korbacik',
+            'kytica zo syra', 'sunka', 'syr', 'pochutka', 'slana tvarohova',
+            'slane zavitky', 'tvarohove pochutky'
+        ]
+    },
+    {
+        name: 'Nápoje',
+        keywords: [
+            'napoj', 'drink', 'smoothie', 'limonad', 'juice', 'dzus', 'caj', 'tea',
+            'lemonade', 'koktejl', 'koktail', 'kokteil', 'cocktail', 'liker',
+            'limoncello', 'milkshake', 'vareny', 'varene', 'eggnog', 'punc', 'vodka',
+            'medovina', 'chai latte', 'grog', 'cider', 'must', 'espresso',
+            'horuca cokolada', 'varene vino', 'sangria', 'kava', 'latte', 'oranžada',
+            'margarita', 'mojito', 'clerico', 'baileys', 'grapefruit', 'zlate mlieko',
+            'cesnakove mlieko', 'pivo', 'horuce', 'stava', 'vino', 'mixovany grapefruit'
+        ]
+    },
+    {
+        name: 'Dezerty',
+        keywords: [
+            'dezert', 'kolac', 'tort', 'zakus', 'buchta', 'bucht', 'babovk',
+            'puding', 'muffin', 'cookie', 'cake', 'brownie', 'cheesecake',
+            'zmrzlin', 'ice cream', 'sorbet', 'rez', 'rezy', 'susienk', 'susen',
+            'zavin', 'strudl', 'lineck', 'pernik', 'pernick', 'medovnik', 'kremes',
+            'piskot', 'bublanin', 'makovnik', 'tartaletk', 'pavlov', 'amarett',
+            'shortbread', 'makron', 'pohar', 'pena', 'zabaione', 'tiramisu', 'mousse',
+            'sufle', 'veternik', 'baci di dama', 'kremrole', 'marcipan', 'pralin',
+            'cukrovink', 'crinkles', 'crumble', 'gulky', 'gulick', 'rolad', 'rolka',
+            'struffoli', 'cantucc', 'brulee', 'vianocne poleno', 'vanilkove rozky',
+            'orechove rozky', 'makove rozky', 'bratislavske rozky', 'parizske rozky',
+            'rumove gule', 'kokosove gulky', 'lanyz', 'krokant', 'medove platy',
+            'zemlovk', 'nakyp', 'jablcnik', 'mrezovnik', 'pite', 'marlenk', 'bonbon',
+            'toffifee', 'keks', 'salko', 'bounty', 'stola', 'sisky', 'fanky', 'labky',
+            'snehove', 'turecky med', 'nugat', 'karamelk', 'cukrik', 'pampus', 'donut',
+            'marshmallow', 'pusink', 'kokosov', 'sladke', 'suhajd', 'marokank',
+            'florentinsk', 'vianocne hviezd', 'nanuk', 'halva', 'kondenzovane mlieko',
+            'mascarpone', 'cokoladov', 'visne v cokolade', 'banany v cokolade',
+            'tvarohove gulky', 'banany', 'domaca cokolada', 'pribinacik', 'hniezd',
+            'princezk', 'kakaove plnene oriesky', 'fondan', 'kocky', 'kokosky',
+            'malinove zele', 'mandle v karameli', 'musli tycink', 'strecha',
+            'studen pes', 'karamelove kokosky', 'laskonk', 'orechove trubick',
+            'citronove gulicky', 'vianocne parizske', 'profiterol', 'tvarohac',
+            'stafetk', 'zasez', 'vcele bodnutie', 'vcelie bodnutie', 'kavove zrna',
+            'visnove kocky', 'zasnezena chata', 'domaci marlenka', 'suhajdy',
+            'orechovy krem', 'bavorsky krem', 'parizsky krem', 'kakaovy krem',
+            'karamelovy krem', 'coca cola rez', 'tvarohove tycinky',
+            'kakaovo mandlove rozteky', 'kremove', 'datlovo marhulova rolka',
+            'kefirove rohliky', 'pernick', 'kandiz', 'maskrta', 'stanglick',
+            'skoricove trojuholniky', 'pralinky', 'kandizovana pomarancova kora',
+            'cokoladove kocky', 'tvarohove trojuholniky', 'zwetschkenroster',
+            'tycinky starej mamy', 'kruhy s medom', 'parizske rozky'
+        ]
+    },
+    {
+        name: 'Pečivo a pečenie',
+        keywords: [
+            'chlieb', 'chleb', 'chlebik', 'chlebicek', 'toast', 'pecivo', 'pagac',
+            'rohlik', 'rohlick', 'rozok', 'roztek', 'zemla', 'zemlick', 'baget',
+            'ciabatt', 'pita', 'naan', 'focaccia', 'langos', 'loks', 'slimak',
+            'kysnut', 'listkov', 'odpalov', 'bochnik', 'bulka', 'vianock',
+            'chouquette', 'croissant', 'spekulatius', 'madeleine', 'madlenk',
+            'brioch', 'oplatk', 'oblátk', 'suchar', 'osuch', 'krekry', 'cracker',
+            'pracl', 'panettone', 'veniec', 'trdelnik', 'podplamenik', 'domace rozky',
+            'slane rozky', 'syrove tycinky', 'cesto', 'cestick', 'kruhy', 'chlebove kruhy'
+        ]
+    },
+    {
+        name: 'Múčne jedlá a cestoviny',
+        keywords: [
+            'rezance', 'tarhona', 'fliacky', 'sulance', 'polenta', 'kadaif',
+            'domace cestoviny', 'bobalk', 'pirohy', 'piroz', 'krupy', 'kuba'
+        ]
+    },
+    {
+        name: 'Omáčky',
+        keywords: [
+            'omack', 'sauce', 'dressing', 'dresing', 'dresink', 'pesto', 'dip',
+            'curd', 'guacamole', 'zalievka', 'orechove maslo', 'koreninova zmes',
+            'tzatzik', 'chren', 'kecup', 'paradajkovo cesnakova zmes'
+        ]
+    },
+    {
+        name: 'Zaváraniny a domáce prípravy',
+        keywords: [
+            'zavaran', 'dzem', 'lekvar', 'kompot', 'sirup', 'nakladan', 'nalozen',
+            'kimchi', 'ferment', 'kvasen', 'salo', 'pasteriz', 'ovocna vyziva',
+            'marinada', 'nalev', 'bujon', 'zaklad na', 'cesnakovy olej',
+            'bylinkove maslo', 'varenucha', 'uchovat', 'konzerv', 'marmelad',
+            'jablkove pyre', 'ocot', 'calamada', 'chutney', 'domaci jogurt',
+            'domaci syr', 'taveny syr', 'syridlo', 'vanilkovy cukor',
+            'cesnakovy prasok', 'domace maslo', 'extrakt', 'domaca sunka',
+            'uhorkove kolieska', 'utopenci', 'bananova vyziva', 'vyziva',
+            'zwetschkenroster'
+        ]
+    },
+    { name: FALLBACK_RECIPE_CATEGORY, keywords: [] },
     { name: 'Ostatné', keywords: [] }
 ];
 
@@ -1167,19 +1341,32 @@ function containsCategoryKeyword(text, keyword) {
 function categorizeRecipe(recipe) {
     const title = normalizeCategoryText(recipe.title);
     const category = RECIPE_CATEGORIES.find((item) =>
-        item.name !== 'Ostatné' && item.keywords.some((keyword) => containsCategoryKeyword(title, keyword))
+        item.name !== 'Ostatné' &&
+        item.name !== FALLBACK_RECIPE_CATEGORY &&
+        item.keywords.some((keyword) => containsCategoryKeyword(title, keyword))
     );
-    return category ? category.name : 'Ostatné';
+    return category ? category.name : FALLBACK_RECIPE_CATEGORY;
 }
 
 function recipeMatchesQuery(recipe, normalizedQuery) {
     if (!normalizedQuery) return true;
-    return normalizeSearchText(recipe.title).includes(normalizedQuery);
+    const searchableParts = [recipe.title];
+    if (Array.isArray(recipe.ingredients)) searchableParts.push(...recipe.ingredients);
+    if (Array.isArray(recipe.steps)) searchableParts.push(...recipe.steps);
+    return searchableParts.some((part) =>
+        typeof part === 'string' && normalizeSearchText(part).includes(normalizedQuery)
+    );
 }
 
 function initializeLibraryPage() {
     const params = new URLSearchParams(window.location.search);
     el('recipeSearchInput').value = params.get('search') || '';
+    const requestedSort = params.get('sort');
+    const sortSelect = el('recipeSortSelect');
+    if (sortSelect && RECIPE_SORT_ORDERS.has(requestedSort)) {
+        librarySortOrder = requestedSort;
+        sortSelect.value = requestedSort;
+    }
     selectedRecipeCategory = params.get('category') || '';
     const page = Number(params.get('page'));
     if (Number.isInteger(page) && page > 1) libraryPageNumber = page;
@@ -1283,6 +1470,8 @@ function renderList() {
     if (!listRecipes.length) {
         libraryPageNumber = 1;
         renderPagination(0);
+        const resultsCount = el('recipeResultsCount');
+        if (resultsCount) resultsCount.textContent = 'Zobrazených 0 z 0 receptov.';
         const emptyMessage = document.createElement('p');
         emptyMessage.textContent = favoritesOnly
             ? 'Zatiaľ nemáte žiadne obľúbené recepty.'
@@ -1295,18 +1484,44 @@ function renderList() {
     const rawQuery = searchInput ? searchInput.value.trim() : '';
     const normalizedQuery = normalizeSearchText(rawQuery);
 
-    const visibleRecipes = [...listRecipes]
-        .sort((a, b) => a.title.localeCompare(b.title, 'sk', { sensitivity: 'base' }))
-        .filter((recipe) =>
-            recipeMatchesQuery(recipe, normalizedQuery) &&
-            (!selectedRecipeCategory || recipe.category === selectedRecipeCategory)
-        );
+    const categoryRecipes = listRecipes.filter((recipe) =>
+        !selectedRecipeCategory || recipe.category === selectedRecipeCategory
+    );
+    const visibleRecipes = categoryRecipes.filter((recipe) =>
+        recipeMatchesQuery(recipe, normalizedQuery)
+    );
+    const categoryOrder = new Map(RECIPE_CATEGORIES.map(({ name }, index) => [name, index]));
+    visibleRecipes.sort((first, second) => {
+        if (librarySortOrder === 'category') {
+            const categoryDifference =
+                (categoryOrder.get(first.category) ?? RECIPE_CATEGORIES.length) -
+                (categoryOrder.get(second.category) ?? RECIPE_CATEGORIES.length);
+            if (categoryDifference) return categoryDifference;
+        }
+        if (librarySortOrder === 'servings-asc' || librarySortOrder === 'servings-desc') {
+            const firstServings = Number.isInteger(first.servings) ? first.servings : null;
+            const secondServings = Number.isInteger(second.servings) ? second.servings : null;
+            if (firstServings !== secondServings) {
+                if (firstServings === null) return 1;
+                if (secondServings === null) return -1;
+                return librarySortOrder === 'servings-asc'
+                    ? firstServings - secondServings
+                    : secondServings - firstServings;
+            }
+        }
+        const titleOrder = first.title.localeCompare(second.title, 'sk', { sensitivity: 'base' });
+        return librarySortOrder === 'title-desc' ? -titleOrder : titleOrder;
+    });
+    const resultsCount = el('recipeResultsCount');
+    if (resultsCount) {
+        resultsCount.textContent = `Zobrazených ${visibleRecipes.length} z ${categoryRecipes.length} receptov.`;
+    }
 
     if (!visibleRecipes.length) {
         libraryPageNumber = 1;
         renderPagination(0);
         const noMatchMessage = document.createElement('p');
-        noMatchMessage.textContent = `Žiadne recepty nezodpovedajú hľadaniu „${rawQuery}“.`;
+        noMatchMessage.textContent = 'Žiadne recepty nezodpovedajú zvoleným filtrom.';
         container.appendChild(noMatchMessage);
         return;
     }
@@ -1339,7 +1554,14 @@ function renderList() {
         );
         favoriteCheckbox.addEventListener('change', async () => {
             const updated = await updateRecipeFavorite(r.id, favoriteCheckbox.checked);
-            if (!updated) favoriteCheckbox.checked = r.isFavorite === true;
+            if (!updated) {
+                const currentRecipe = recipes.find((recipe) => recipe.id === r.id);
+                favoriteCheckbox.checked = currentRecipe?.isFavorite === true;
+            }
+            favoriteCheckbox.setAttribute(
+                'aria-label',
+                `${favoriteCheckbox.checked ? 'Odobrať' : 'Pridať'} ${r.title} ${favoriteCheckbox.checked ? 'z' : 'do'} obľúbených`
+            );
         });
         const favoriteText = document.createElement('span');
         favoriteText.textContent = 'Obľúbený';
@@ -1359,6 +1581,14 @@ if (el('recipeSearchInput')) {
     });
 }
 
+if (el('recipeSortSelect')) {
+    el('recipeSortSelect').addEventListener('change', (event) => {
+        librarySortOrder = event.target.value;
+        libraryPageNumber = 1;
+        renderList();
+    });
+}
+
 listen('categorizeRecipesBtn', 'click', async () => {
     if (!await waitForRecipesReady()) return;
     if (!recipes.length) {
@@ -1369,7 +1599,7 @@ listen('categorizeRecipesBtn', 'click', async () => {
     const button = el('categorizeRecipesBtn');
     const previousRecipes = recipes;
     button.disabled = true;
-    el('backupStatus').textContent = 'Roztrieďujú sa recepty podľa názvu…';
+    el('backupStatus').textContent = 'Roztrieďujú sa recepty podľa typu jedla a použitia…';
     try {
         recipes = recipes.map((recipe) => ({ ...recipe, category: categorizeRecipe(recipe) }));
         await saveStoredRecipes(recipes);
@@ -1377,7 +1607,7 @@ listen('categorizeRecipesBtn', 'click', async () => {
         writeStorageItem(PREFS_KEY, prefs);
         selectedRecipeCategory = '';
         renderList();
-        el('backupStatus').textContent = `Roztriedených receptov: ${recipes.length}. Nezaradené názvy nájdete v kategórii Ostatné.`;
+        el('backupStatus').textContent = `Kategorizovaných receptov: ${recipes.length}. Každý recept je priradený do kategórie.`;
     } catch (error) {
         recipes = previousRecipes;
         console.error('Failed to categorize recipes:', error);
@@ -2120,7 +2350,8 @@ async function loadStarterRecipesIfNeeded() {
                 ingredients: recipe.ingredients,
                 servings: Number.isInteger(recipe.servings) ? recipe.servings : null,
                 photoIds: recipe.photoIds || [],
-                steps: recipe.steps
+                steps: recipe.steps,
+                ...(prefs.categorizeRecipes ? { category: categorizeRecipe(recipe) } : {})
             });
         });
 

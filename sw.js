@@ -1,4 +1,4 @@
-const CACHE_NAME = 'recipe-reader-v60';
+const CACHE_NAME = 'recipe-reader-v69';
 
 // Core UI: must be cached for the service worker to install.
 const CORE_ASSETS = [
@@ -38,8 +38,11 @@ async function cacheOfflineTools() {
 }
 
 self.addEventListener('install', (event) => {
+    const coreAssetRequests = CORE_ASSETS.map((asset) =>
+        new Request(new URL(asset, self.registration.scope), { cache: 'reload' })
+    );
     event.waitUntil(
-        caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS))
+        caches.open(CACHE_NAME).then((cache) => cache.addAll(coreAssetRequests))
     );
     self.skipWaiting();
 });
