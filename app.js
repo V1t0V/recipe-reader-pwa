@@ -996,8 +996,8 @@ function updateRecipeFavorite(recipeId, isFavorite) {
         ].slice(-MAX_FAVORITE_HISTORY);
         writeStorageItem(FAVORITE_HISTORY_KEY, favoriteHistory);
         if (activeRecipe && activeRecipe.id === recipeId) activeRecipe = updatedRecipe;
+        if (el('recipeList')) renderList();
         if (document.body.dataset.page === 'favoritesPage') {
-            renderList();
             renderFavoriteHistory();
         }
         return true;
@@ -1628,44 +1628,57 @@ function renderList() {
         if (String(r.id) === pendingRecipeFocusId) returnFocusButton = btn;
         btn.onclick = () => openRecipe(r);
 
-        const favoriteLabel = document.createElement('label');
-        favoriteLabel.className = 'favorite-toggle';
-        const favoriteCheckbox = document.createElement('input');
-        favoriteCheckbox.type = 'checkbox';
-        favoriteCheckbox.checked = r.isFavorite === true;
-        favoriteCheckbox.setAttribute(
-            'aria-label',
-            `${favoriteCheckbox.checked ? 'Odobrať' : 'Pridať'} ${r.title} ${favoriteCheckbox.checked ? 'z' : 'do'} obľúbených`
-        );
-        favoriteCheckbox.addEventListener('change', async () => {
-            const updated = await updateRecipeFavorite(r.id, favoriteCheckbox.checked);
-            if (!updated) {
-                const currentRecipe = recipes.find((recipe) => recipe.id === r.id);
-                favoriteCheckbox.checked = currentRecipe?.isFavorite === true;
-            }
+        const favoriteLabel = document.createElement(favoritesOnly ? 'label' : 'span');
+        favoriteLabel.className = favoritesOnly || !r.isFavorite ? 'favorite-toggle' : 'favorite-status';
+        if (favoritesOnly || !r.isFavorite) {
+            const favoriteCheckbox = document.createElement('input');
+            favoriteCheckbox.type = 'checkbox';
+            favoriteCheckbox.checked = r.isFavorite === true;
             favoriteCheckbox.setAttribute(
                 'aria-label',
                 `${favoriteCheckbox.checked ? 'Odobrať' : 'Pridať'} ${r.title} ${favoriteCheckbox.checked ? 'z' : 'do'} obľúbených`
             );
-        });
-        const favoriteText = document.createElement('span');
-        favoriteText.textContent = 'Obľúbený';
-        favoriteLabel.append(favoriteCheckbox, favoriteText);
+            favoriteCheckbox.addEventListener('change', async () => {
+                const updated = await updateRecipeFavorite(r.id, favoriteCheckbox.checked);
+                if (!updated) {
+                    const currentRecipe = recipes.find((recipe) => recipe.id === r.id);
+                    favoriteCheckbox.checked = currentRecipe?.isFavorite === true;
+                }
+                favoriteCheckbox.setAttribute(
+                    'aria-label',
+                    `${favoriteCheckbox.checked ? 'Odobrať' : 'Pridať'} ${r.title} ${favoriteCheckbox.checked ? 'z' : 'do'} obľúbených`
+                );
+            });
+            favoriteLabel.appendChild(favoriteCheckbox);
+            const favoriteText = document.createElement('span');
+            favoriteText.textContent = 'Obľúbený';
+            favoriteLabel.appendChild(favoriteText);
+        } else {
+            favoriteLabel.textContent = 'V obľúbených';
+        }
 
-        row.append(btn, favoriteLabel);
+        if (favoritesOnly) row.append(favoriteLabel, btn);
+        else row.append(btn, favoriteLabel);
         container.appendChild(row);
     });
+
+    renderPagination(totalPages);
 
     const focusTarget = returnFocusButton || (focusFirstRecipeAfterPageChange ? firstPageButton : null);
     if (focusTarget) {
         focusTarget.classList.add('recipe-return-focus');
         focusTarget.addEventListener('blur', () => focusTarget.classList.remove('recipe-return-focus'), { once: true });
-        focusTarget.focus();
+        focusTarget.focus({ preventScroll: true });
+        requestAnimationFrame(() => {
+            if (!focusTarget.isConnected) return;
+            const header = document.querySelector('.topbar');
+            const headerBottom = header ? Math.max(0, header.getBoundingClientRect().bottom) : 0;
+            const targetTop = focusTarget.getBoundingClientRect().top + window.scrollY;
+            window.scrollTo(0, Math.max(0, targetTop - headerBottom - 12));
+        });
     }
     pendingRecipeFocusId = '';
     focusFirstRecipeAfterPageChange = false;
-
-    renderPagination(totalPages);
 }
 
 if (el('recipeSearchInput')) {
@@ -2453,7 +2466,6 @@ async function loadStarterRecipesIfNeeded() {
             const updatedRecipes = [...additions, ...recipes];
             await saveStoredRecipes(updatedRecipes);
             recipes = updatedRecipes;
-            if (el('recipeList')) renderList();
         }
         if (trackedChanged) {
             writeStorageItem(STARTER_IDS_KEY, [...importedStarterIds]);

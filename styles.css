@@ -368,11 +368,17 @@ textarea {
     cursor: pointer;
 }
 
+.favorite-status {
+    flex: 0 0 auto;
+    font-weight: 700;
+}
+
 .favorite-toggle input[type="checkbox"] {
     width: 1.35rem;
     height: 1.35rem;
     min-height: 0;
     margin: 0;
+    flex-shrink: 0;
     accent-color: var(--page-accent);
 }
 
