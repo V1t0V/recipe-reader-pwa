@@ -1,5 +1,7 @@
 const STORAGE_KEY = 'recipe_reader_recipes_v1';
 const PREFS_KEY = 'recipe_reader_prefs_v1';
+const FAVORITE_HISTORY_KEY = 'recipe_reader_favorite_history_v1';
+const MAX_FAVORITE_HISTORY = 20;
 const STARTER_IDS_KEY = 'recipe_reader_starter_ids_v1';
 const STARTER_CHECKED_KEY = 'recipe_reader_starter_checked_v1';
 const PHOTO_DB_NAME = 'recipe_reader_photos_v1';
@@ -49,9 +51,27 @@ async function waitForRecipesReady() {
     return false;
 }
 
+function loadFavoriteHistory() {
+    try {
+        const history = JSON.parse(localStorage.getItem(FAVORITE_HISTORY_KEY) || '[]');
+        if (!Array.isArray(history)) return [];
+        return history.filter((entry) =>
+            entry &&
+            typeof entry.title === 'string' &&
+            (entry.action === 'added' || entry.action === 'removed') &&
+            typeof entry.timestamp === 'string' &&
+            Number.isFinite(Date.parse(entry.timestamp))
+        ).slice(-MAX_FAVORITE_HISTORY);
+    } catch (error) {
+        console.error('Could not read favorite history from localStorage:', error);
+        return [];
+    }
+}
+
 let recipes = [];
 let favoriteUpdateQueue = Promise.resolve();
 let prefs = loadStoredPrefs();
+let favoriteHistory = loadFavoriteHistory();
 let recipesReady = false;
 let recipesReadyPromise = Promise.resolve();
 let activeRecipe = null;
@@ -975,8 +995,20 @@ function updateRecipeFavorite(recipeId, isFavorite) {
             recipes = recipes.map((recipe) => recipe.id === recipeId ? previousRecipe : recipe);
             return false;
         }
+        favoriteHistory = [
+            ...favoriteHistory,
+            {
+                title: updatedRecipe.title,
+                action: isFavorite ? 'added' : 'removed',
+                timestamp: new Date().toISOString()
+            }
+        ].slice(-MAX_FAVORITE_HISTORY);
+        writeStorageItem(FAVORITE_HISTORY_KEY, favoriteHistory);
         if (activeRecipe && activeRecipe.id === recipeId) activeRecipe = updatedRecipe;
-        if (document.body.dataset.page === 'favoritesPage') renderList();
+        if (document.body.dataset.page === 'favoritesPage') {
+            renderList();
+            renderFavoriteHistory();
+        }
         return true;
     };
 
@@ -985,10 +1017,46 @@ function updateRecipeFavorite(recipeId, isFavorite) {
     return queuedUpdate;
 }
 
+function renderFavoriteHistory() {
+    const list = el('favoriteHistoryList');
+    if (!list) return;
+
+    list.replaceChildren();
+    const newestFirst = [...favoriteHistory].reverse();
+    if (!newestFirst.length) {
+        const emptyMessage = document.createElement('li');
+        emptyMessage.textContent = 'Zatiaľ tu nie je žiadna história.';
+        list.appendChild(emptyMessage);
+        return;
+    }
+
+    newestFirst.forEach((entry) => {
+        const item = document.createElement('li');
+        const description = document.createElement('span');
+        description.textContent = `${entry.action === 'added' ? 'Pridaný do obľúbených' : 'Odstránený z obľúbených'}: ${entry.title}`;
+
+        const date = document.createElement('time');
+        date.dateTime = entry.timestamp;
+        date.textContent = new Date(entry.timestamp).toLocaleString('sk-SK');
+
+        item.append(description, date);
+        list.appendChild(item);
+    });
+}
+
 listen('saveBtn', 'click', async () => {
     if (!await waitForRecipesReady()) return;
     const title = el('titleInput').value.trim();
     if (!title) return alert('Zadajte názov receptu.');
+    const normalizedTitle = title.toLowerCase();
+    const duplicateTitle = recipes.some((recipe) =>
+        recipe.id !== editingRecipeId && recipe.title.trim().toLowerCase() === normalizedTitle
+    );
+    if (duplicateTitle) {
+        alert('Recept s týmto názvom už existuje. Prosím, zvoľte iný názov.');
+        el('titleInput').focus();
+        return;
+    }
     const servingsText = el('servingsInput').value.trim();
     const servings = servingsText ? Number(servingsText) : null;
     if (servingsText && (!Number.isInteger(servings) || servings < 1)) {
@@ -1117,7 +1185,6 @@ let librarySortOrder = 'title-asc';
 const RECIPE_SORT_ORDERS = new Set([
     'title-asc',
     'title-desc',
-    'category',
     'servings-asc',
     'servings-desc'
 ]);
@@ -1490,14 +1557,7 @@ function renderList() {
     const visibleRecipes = categoryRecipes.filter((recipe) =>
         recipeMatchesQuery(recipe, normalizedQuery)
     );
-    const categoryOrder = new Map(RECIPE_CATEGORIES.map(({ name }, index) => [name, index]));
     visibleRecipes.sort((first, second) => {
-        if (librarySortOrder === 'category') {
-            const categoryDifference =
-                (categoryOrder.get(first.category) ?? RECIPE_CATEGORIES.length) -
-                (categoryOrder.get(second.category) ?? RECIPE_CATEGORIES.length);
-            if (categoryDifference) return categoryDifference;
-        }
         if (librarySortOrder === 'servings-asc' || librarySortOrder === 'servings-desc') {
             const firstServings = Number.isInteger(first.servings) ? first.servings : null;
             const secondServings = Number.isInteger(second.servings) ? second.servings : null;
@@ -2378,6 +2438,7 @@ recipesReadyPromise = (async () => {
         if (el('recipeList')) initializeLibraryPage();
         await loadStarterRecipesIfNeeded();
         if (el('recipeList')) renderList();
+        renderFavoriteHistory();
         if (el('addPage')) initializeAddPage();
         if (el('photoGallery')) await renderPhotoGallery();
         if (el('playerCard')) {

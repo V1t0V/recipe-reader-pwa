@@ -365,6 +365,38 @@ textarea {
     flex: 1 1 auto;
 }
 
+.favorite-history {
+    margin-top: 1.5rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--page-border);
+}
+
+.favorite-history summary {
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.favorite-history[open] summary {
+    margin-bottom: 0.5rem;
+}
+
+.favorite-history-list {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0;
+    padding-left: 1.5rem;
+}
+
+.favorite-history-list li {
+    padding: 0.4rem 0;
+}
+
+.favorite-history-list time {
+    display: block;
+    color: var(--muted-text);
+    font-size: 0.9rem;
+}
+
 .photo-gallery {
     display: grid;
     gap: 1rem;
