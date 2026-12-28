@@ -98,6 +98,24 @@ select {
     color: var(--text);
 }
 
+.reader-back-btn {
+    position: fixed;
+    z-index: 3;
+    left: max(0.5rem, env(safe-area-inset-left));
+    top: var(--reader-back-top, 6rem);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    width: fit-content;
+    text-decoration: none;
+}
+
+.reader-back-btn::before {
+    content: "←";
+    font-size: 1.1em;
+    line-height: 1;
+}
+
 .main-nav,
 .backup-actions {
     display: flex;
@@ -283,7 +301,18 @@ textarea {
 .recipe-results-count {
     margin: 0 0 0.75rem;
     color: var(--muted-text);
-    font-size: 0.95rem;
+    font-size: 1rem;
+    font-weight: 700;
+}
+
+.recipe-active-filters {
+    margin: -0.35rem 0 1rem;
+    padding: 0.55rem 0.75rem;
+    border-left: 4px solid var(--page-accent);
+    border-radius: 0.25rem;
+    background: var(--page-card);
+    font-size: 1.05rem;
+    font-weight: 700;
 }
 
 .recipe-categories {
@@ -458,14 +487,13 @@ textarea {
     cursor: pointer;
 }
 
-.player {
-    padding-bottom: 4.5rem;
+.recipe-item.recipe-return-focus {
+    outline: 4px solid var(--focus);
+    outline-offset: 3px;
 }
 
-.player > #backToLibraryBtn {
-    display: flex;
-    width: fit-content;
-    margin-bottom: 1rem;
+.player {
+    padding-bottom: 4.5rem;
 }
 
 .scroll-top-btn {

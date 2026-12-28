@@ -18,6 +18,18 @@ const listen = (id, eventName, handler) => {
     if (target) target.addEventListener(eventName, handler);
 };
 
+function updateReaderBackButtonPosition() {
+    const topbar = document.querySelector('.topbar');
+    const backButton = el('backToLibraryBtn');
+    if (!topbar || !backButton) return;
+    backButton.style.setProperty('--reader-back-top', `${topbar.offsetHeight + 12}px`);
+}
+
+if (el('backToLibraryBtn')) {
+    updateReaderBackButtonPosition();
+    window.addEventListener('resize', updateReaderBackButtonPosition);
+}
+
 function loadStoredPrefs() {
     const defaults = { voiceURI: '', rate: 1.0, categorizeRecipes: false };
     try {
@@ -1181,6 +1193,8 @@ listen('cancelEditBtn', 'click', () => {
 let libraryPageNumber = 1;
 let selectedRecipeCategory = '';
 let librarySortOrder = 'title-asc';
+let pendingRecipeFocusId = '';
+let focusFirstRecipeAfterPageChange = false;
 
 const RECIPE_SORT_ORDERS = new Set([
     'title-asc',
@@ -1417,17 +1431,14 @@ function categorizeRecipe(recipe) {
 
 function recipeMatchesQuery(recipe, normalizedQuery) {
     if (!normalizedQuery) return true;
-    const searchableParts = [recipe.title];
-    if (Array.isArray(recipe.ingredients)) searchableParts.push(...recipe.ingredients);
-    if (Array.isArray(recipe.steps)) searchableParts.push(...recipe.steps);
-    return searchableParts.some((part) =>
-        typeof part === 'string' && normalizeSearchText(part).includes(normalizedQuery)
-    );
+    return typeof recipe.title === 'string' &&
+        normalizeSearchText(recipe.title).includes(normalizedQuery);
 }
 
 function initializeLibraryPage() {
     const params = new URLSearchParams(window.location.search);
     el('recipeSearchInput').value = params.get('search') || '';
+    pendingRecipeFocusId = params.get('focus') || '';
     const requestedSort = params.get('sort');
     const sortSelect = el('recipeSortSelect');
     if (sortSelect && RECIPE_SORT_ORDERS.has(requestedSort)) {
@@ -1443,23 +1454,36 @@ function renderRecipeCategories() {
     const container = el('recipeCategories');
     if (!container) return;
     container.innerHTML = '';
-    const counts = new Map();
+    const availableCategories = new Set();
     recipes.forEach((recipe) => {
         if (RECIPE_CATEGORIES.some((category) => category.name === recipe.category)) {
-            counts.set(recipe.category, (counts.get(recipe.category) || 0) + 1);
+            availableCategories.add(recipe.category);
         }
     });
 
-    if (counts.size && !prefs.categorizeRecipes) {
+    if (availableCategories.size && !prefs.categorizeRecipes) {
         prefs.categorizeRecipes = true;
         writeStorageItem(PREFS_KEY, prefs);
     }
-    if (!prefs.categorizeRecipes || !counts.size) {
+    if (!prefs.categorizeRecipes || !availableCategories.size) {
         container.classList.add('hidden');
         return;
     }
 
-    if (selectedRecipeCategory && !counts.has(selectedRecipeCategory)) selectedRecipeCategory = '';
+    if (selectedRecipeCategory && !availableCategories.has(selectedRecipeCategory)) {
+        selectedRecipeCategory = '';
+    }
+
+    const searchInput = el('recipeSearchInput');
+    const normalizedQuery = normalizeSearchText(searchInput ? searchInput.value.trim() : '');
+    const searchMatches = recipes.filter((recipe) => recipeMatchesQuery(recipe, normalizedQuery));
+    const counts = new Map();
+    searchMatches.forEach((recipe) => {
+        if (availableCategories.has(recipe.category)) {
+            counts.set(recipe.category, (counts.get(recipe.category) || 0) + 1);
+        }
+    });
+
     container.classList.remove('hidden');
     const addCategoryButton = (name, value, count) => {
         const button = document.createElement('button');
@@ -1475,9 +1499,9 @@ function renderRecipeCategories() {
         container.appendChild(button);
     };
 
-    addCategoryButton('Všetky', '', recipes.length);
+    addCategoryButton('Všetky', '', searchMatches.length);
     RECIPE_CATEGORIES.forEach(({ name }) => {
-        if (counts.has(name)) addCategoryButton(name, name, counts.get(name));
+        if (availableCategories.has(name)) addCategoryButton(name, name, counts.get(name) || 0);
     });
 }
 
@@ -1500,8 +1524,8 @@ function renderPagination(totalPages) {
     prevBtn.addEventListener('click', () => {
         if (libraryPageNumber > 1) {
             libraryPageNumber--;
+            focusFirstRecipeAfterPageChange = true;
             renderList();
-            (el('libraryHeading') || el('favoritesHeading')).focus();
         }
     });
 
@@ -1518,8 +1542,8 @@ function renderPagination(totalPages) {
     nextBtn.addEventListener('click', () => {
         if (libraryPageNumber < totalPages) {
             libraryPageNumber++;
+            focusFirstRecipeAfterPageChange = true;
             renderList();
-            (el('libraryHeading') || el('favoritesHeading')).focus();
         }
     });
 
@@ -1534,8 +1558,22 @@ function renderList() {
     renderRecipeCategories();
     const favoritesOnly = document.body.dataset.page === 'favoritesPage';
     const listRecipes = favoritesOnly ? recipes.filter((recipe) => recipe.isFavorite === true) : recipes;
+    const searchInput = el('recipeSearchInput');
+    const rawQuery = searchInput ? searchInput.value.trim() : '';
+    const activeFilters = [];
+    if (favoritesOnly) activeFilters.push('Obľúbené recepty');
+    if (selectedRecipeCategory) activeFilters.push(`Kategória: ${selectedRecipeCategory}`);
+    else if (!favoritesOnly) activeFilters.push('Všetky kategórie');
+    if (rawQuery) activeFilters.push(`Názov obsahuje „${rawQuery}“`);
+    if (!activeFilters.length) activeFilters.push('Všetky uložené recepty');
+    const activeFiltersLabel = el('recipeActiveFilters');
+    if (activeFiltersLabel) {
+        activeFiltersLabel.textContent = `Aktuálny filter: ${activeFilters.join(' · ')}`;
+    }
+
     if (!listRecipes.length) {
         libraryPageNumber = 1;
+        focusFirstRecipeAfterPageChange = false;
         renderPagination(0);
         const resultsCount = el('recipeResultsCount');
         if (resultsCount) resultsCount.textContent = 'Zobrazených 0 z 0 receptov.';
@@ -1547,8 +1585,6 @@ function renderList() {
         return;
     }
 
-    const searchInput = el('recipeSearchInput');
-    const rawQuery = searchInput ? searchInput.value.trim() : '';
     const normalizedQuery = normalizeSearchText(rawQuery);
 
     const categoryRecipes = listRecipes.filter((recipe) =>
@@ -1573,13 +1609,14 @@ function renderList() {
         return librarySortOrder === 'title-desc' ? -titleOrder : titleOrder;
     });
     const resultsCount = el('recipeResultsCount');
-    if (resultsCount) {
-        resultsCount.textContent = `Zobrazených ${visibleRecipes.length} z ${categoryRecipes.length} receptov.`;
-    }
 
     if (!visibleRecipes.length) {
         libraryPageNumber = 1;
+        focusFirstRecipeAfterPageChange = false;
         renderPagination(0);
+        if (resultsCount) {
+            resultsCount.textContent = `Zobrazených 0 z ${visibleRecipes.length} receptov.`;
+        }
         const noMatchMessage = document.createElement('p');
         noMatchMessage.textContent = 'Žiadne recepty nezodpovedajú zvoleným filtrom.';
         container.appendChild(noMatchMessage);
@@ -1590,8 +1627,15 @@ function renderList() {
     if (libraryPageNumber > totalPages) libraryPageNumber = totalPages;
     if (libraryPageNumber < 1) libraryPageNumber = 1;
 
+    if (resultsCount) {
+        const displayedCount = Math.min(libraryPageNumber * RECIPES_PER_PAGE, visibleRecipes.length);
+        resultsCount.textContent = `Zobrazených ${displayedCount} z ${visibleRecipes.length} receptov.`;
+    }
+
     const startIndex = (libraryPageNumber - 1) * RECIPES_PER_PAGE;
     const pageRecipes = visibleRecipes.slice(startIndex, startIndex + RECIPES_PER_PAGE);
+    let returnFocusButton = null;
+    let firstPageButton = null;
 
     pageRecipes.forEach((r) => {
         const row = document.createElement('div');
@@ -1601,6 +1645,8 @@ function renderList() {
         btn.type = 'button';
         btn.textContent = r.title;
         btn.setAttribute('aria-label', `Čítať recept: ${r.title}`);
+        if (!firstPageButton) firstPageButton = btn;
+        if (String(r.id) === pendingRecipeFocusId) returnFocusButton = btn;
         btn.onclick = () => openRecipe(r);
 
         const favoriteLabel = document.createElement('label');
@@ -1630,6 +1676,15 @@ function renderList() {
         row.append(btn, favoriteLabel);
         container.appendChild(row);
     });
+
+    const focusTarget = returnFocusButton || (focusFirstRecipeAfterPageChange ? firstPageButton : null);
+    if (focusTarget) {
+        focusTarget.classList.add('recipe-return-focus');
+        focusTarget.addEventListener('blur', () => focusTarget.classList.remove('recipe-return-focus'), { once: true });
+        focusTarget.focus();
+    }
+    pendingRecipeFocusId = '';
+    focusFirstRecipeAfterPageChange = false;
 
     renderPagination(totalPages);
 }
@@ -1686,10 +1741,10 @@ function openRecipe(recipe) {
     stopSpeech();
     activeRecipe = recipe;
     const returnToFavorites = getLibraryStateParams().get('source') === 'favorites';
-    el('backToLibraryBtn').href = recipeListUrlFromCurrentRoute();
-    el('backToLibraryBtn').textContent = returnToFavorites
-        ? 'Späť k obľúbeným'
-        : 'Späť k uloženým receptom';
+    const returnUrl = new URL(recipeListUrlFromCurrentRoute());
+    returnUrl.searchParams.set('focus', String(recipe.id));
+    el('backToLibraryBtn').href = returnUrl.toString();
+    el('backToLibraryBtn').textContent = returnToFavorites ? 'Obľúbené' : 'Recepty';
     const currentNavLink = document.querySelector('.main-nav a[aria-current="page"]');
     const returnNavLink = document.querySelector(
         `.main-nav a[href="./${returnToFavorites ? 'favorites' : 'library'}.html"]`

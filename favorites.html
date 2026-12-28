@@ -32,8 +32,8 @@
             <p>Tu nájdete recepty, ktoré ste označili ako obľúbené.</p>
             <div class="recipe-filters">
                 <div class="recipe-search">
-                    <label for="recipeSearchInput">Hľadať v názve, surovinách a postupe</label>
-                    <input id="recipeSearchInput" type="search" placeholder="Napr. zemiaky, cesnak..." autocomplete="off" />
+                    <label for="recipeSearchInput">Hľadať v názve</label>
+                    <input id="recipeSearchInput" type="search" autocomplete="off" />
                 </div>
                 <label for="recipeSortSelect">Zoradiť podľa
                     <select id="recipeSortSelect">
@@ -45,6 +45,7 @@
                 </label>
             </div>
             <p id="recipeResultsCount" class="recipe-results-count" role="status" aria-live="polite"></p>
+            <p id="recipeActiveFilters" class="recipe-active-filters"></p>
             <div id="recipeList" class="recipe-list"></div>
             <nav id="recipePagination" class="pagination hidden" aria-label="Stránkovanie obľúbených receptov"></nav>
             <details class="favorite-history">
