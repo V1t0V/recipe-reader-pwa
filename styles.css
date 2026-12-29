@@ -567,6 +567,10 @@ textarea {
     margin-top: 0.75rem;
 }
 
+.photo-actions a.btn {
+    text-decoration: none;
+}
+
 .photo-ai-controls {
     display: grid;
     gap: 0.65rem;

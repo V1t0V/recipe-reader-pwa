@@ -533,7 +533,7 @@ function createPhotoCard(photo) {
     downloadLink.className = 'btn secondary';
     downloadLink.href = imageUrl;
     downloadLink.download = `${(photo.name || 'recept').replace(/\.[^.]+$/, '')}.jpg`;
-    downloadLink.textContent = 'Stiahnuť fotografiu';
+    downloadLink.textContent = 'Stiahnuť z aplikácie do telefónu';
     actions.appendChild(downloadLink);
 
     const attachButton = document.createElement('button');
