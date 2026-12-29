@@ -27,15 +27,19 @@
         <section id="photoPage" class="page card" aria-labelledby="photoHeading">
             <h2 id="photoHeading" tabindex="-1">Odfotiť recept</h2>
             <p>Odfotografujte recept alebo vyberte fotografiu. Fotografia sa uloží priamo do tohto zariadenia aj bez internetu a bez prepisu. Bežné formáty iOS a Androidu vrátane HEIC/HEIF sa podľa potreby prevedú v zariadení.</p>
-            <p>Aplikácia fotografie sama neposiela na server. Po odfotografovaní môžete fotografiu skopírovať spolu s pokynmi do svojho AI asistenta alebo ju rovno priradiť k receptu.</p>
+            <p>Aplikácia fotografie sama neposiela na server. Po odfotografovaní môžete fotografiu skopírovať spolu s pokynmi do svojho AI asistenta, priradiť k receptu alebo uložiť cez ponuku telefónu. V nej vyberte uloženie fotografie, ak ho telefón ponúka.</p>
             <div id="photoAiControls" class="photo-ai-controls hidden">
                 <button id="copyPhotoToAiBtn" class="btn primary full" type="button" disabled>1. Skopírovať fotku pre AI</button>
                 <button id="copyPhotoPromptToAiBtn" class="btn secondary full" type="button" disabled>2. Skopírovať pokyny pre AI</button>
                 <p id="photoAiStatus" class="status-message" role="status" aria-live="polite"></p>
             </div>
-            <label class="btn primary file-label">
-                Odfotiť alebo vybrať fotografiu
-                <input id="photoInput" type="file" accept="image/*,.jpg,.jpeg,.png,.webp,.heic,.heif" capture="environment" />
+            <label class="btn primary full file-label">
+                Odfotiť fotografiu
+                <input id="photoCameraInput" type="file" accept="image/*,.jpg,.jpeg,.png,.webp,.heic,.heif" capture="environment" />
+            </label>
+            <label class="btn secondary full file-label">
+                Vybrať fotografiu z galérie
+                <input id="photoGalleryInput" type="file" accept="image/*,.jpg,.jpeg,.png,.webp,.heic,.heif" />
             </label>
             <p id="photoStatus" class="status-message" role="status" aria-live="polite"></p>
             <div id="photoGallery" class="photo-gallery hidden"></div>

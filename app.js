@@ -529,6 +529,31 @@ function createPhotoCard(photo) {
 
     const actions = document.createElement('div');
     actions.className = 'photo-actions';
+    const saveToGalleryButton = document.createElement('button');
+    saveToGalleryButton.type = 'button';
+    saveToGalleryButton.className = 'btn secondary';
+    saveToGalleryButton.textContent = 'Uložiť cez ponuku telefónu';
+    saveToGalleryButton.addEventListener('click', async () => {
+        const name = `${(photo.name || 'recept').replace(/\.[^.]+$/, '')}.jpg`;
+        const file = new File([photo.blob], name, { type: 'image/jpeg' });
+        const shareData = { files: [file] };
+        if (!navigator.share || !navigator.canShare || !navigator.canShare(shareData)) {
+            cardStatus.textContent = 'Tento prehliadač nepodporuje zdieľanie fotografie. Skúste iný prehliadač v telefóne.';
+            return;
+        }
+
+        cardStatus.textContent = 'V ponuke telefónu vyberte uloženie fotografie, ak je dostupné.';
+        try {
+            await navigator.share(shareData);
+            cardStatus.textContent = 'Ponuka telefónu bola použitá. Uloženie overte v galérii telefónu.';
+        } catch (error) {
+            cardStatus.textContent = error.name === 'AbortError'
+                ? 'Uloženie cez ponuku telefónu bolo zrušené.'
+                : `Ponuku telefónu sa nepodarilo otvoriť: ${error.message}`;
+        }
+    });
+    actions.appendChild(saveToGalleryButton);
+
     const attachButton = document.createElement('button');
     attachButton.type = 'button';
     attachButton.className = 'btn success';
@@ -730,7 +755,7 @@ if (el('copyPhotoPromptToAiBtn')) {
     });
 }
 
-listen('photoInput', 'change', async (event) => {
+const handlePhotoInputChange = async (event) => {
     const file = event.target.files[0];
     if (!file) return;
     if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) {
@@ -767,7 +792,10 @@ listen('photoInput', 'change', async (event) => {
     } finally {
         event.target.value = '';
     }
-});
+};
+
+listen('photoCameraInput', 'change', handlePhotoInputChange);
+listen('photoGalleryInput', 'change', handlePhotoInputChange);
 
 async function loadImageAsset(blob) {
     if (window.createImageBitmap) {
