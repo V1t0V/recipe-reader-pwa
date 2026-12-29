@@ -26,8 +26,26 @@
     <main class="container">
         <section id="photoPage" class="page card" aria-labelledby="photoHeading">
             <h2 id="photoHeading" tabindex="-1">Odfotiť recept</h2>
-            <p>Odfotografujte recept alebo vyberte fotografiu. Fotografia sa uloží priamo do tohto zariadenia aj bez internetu a bez prepisu. Bežné formáty iOS a Androidu vrátane HEIC/HEIF sa podľa potreby prevedú v zariadení.</p>
-            <p>Aplikácia fotografie sama neposiela na server. Po odfotografovaní ju môžete stiahnuť do zariadenia alebo skopírovať spolu s pokynmi do AI asistenta. Webová aplikácia ju nevie priamo uložiť do Fotiek/Galérie; na iPhone ju po stiahnutí otvorte v Súboroch a zvoľte „Uložiť obrázok“, na Androide ju nájdete medzi stiahnutými súbormi.</p>
+            <details class="photo-help">
+                <summary class="btn secondary full">Info o fotení</summary>
+                <div class="photo-help-content">
+                    <p><strong>Ako funguje fotenie:</strong> Ťuknite na „Odfotiť fotografiu“ a povoľte prehliadaču prístup ku kamere. Povolenie sa vyžaduje preto, aby stránka mohla zobraziť živý náhľad a odfotiť recept zadným fotoaparátom. Kamera sa nepoužíva, kým ju sami neotvoríte, a po odfotení alebo zatvorení sa vypne. Ak prístup nepovolíte, môžete fotografiu vybrať z galérie.</p>
+                    <p><strong>Súkromie:</strong> Bez vášho povolenia nemá táto webová stránka prístup ku kamere. Po povolení sa náhľad zobrazuje priamo v prehliadači. Fotografia sa spracuje a uloží iba v tomto zariadení; samotné fotenie ani uloženie nič neuploaduje, neposiela na server a nepripája k externej službe. Fotografia zostane v aplikácii aj bez internetu.</p>
+                    <p>Ak fotografiu neskôr sami skopírujete alebo zdieľate s AI asistentom, odovzdáte ju tejto službe vy. Aplikácia ju nevie priamo uložiť do Fotiek/Galérie: na iPhone stiahnite fotografiu a v Súboroch zvoľte „Uložiť obrázok“; na Androide ju nájdete medzi stiahnutými súbormi.</p>
+                </div>
+            </details>
+            <details class="photo-help">
+                <summary class="btn secondary full">Návod k foteniu</summary>
+                <div class="photo-help-content">
+                    <ol>
+                        <li>Odfoťte recept tlačidlom „Odfotiť fotografiu“ alebo vyberte už odfotený obrázok z galérie. Pri viacstranovom recepte odfoťte každú stranu zvlášť, v správnom poradí a tak, aby bol celý text ostrý, dobre osvetlený a bez odleskov.</li>
+                        <li>Po uložení fotografie zvoľte „1. Skopírovať fotku pre AI“. Podľa možností telefónu sa fotografia skopíruje alebo sa otvorí ponuka zdieľania. Vložte ju do AI asistenta, ktorého používate. Ak máte viac strán, priložte všetky fotografie do toho istého rozhovoru a v poradí strán.</li>
+                        <li>Zvoľte „2. Skopírovať pokyny pre AI“ a vložte pokyny do toho istého rozhovoru. Pri viacstranovom recepte požiadajte AI, aby sa všetky priložené strany spracovali ako jeden celý recept. Skontrolujte výsledok, najmä nečitateľné množstvá a text.</li>
+                        <li>Skopírujte celý recept z odpovede AI. V aplikácii otvorte „Pridať recept“, vložte ho do poľa „Celý text receptu“ a stlačte „Prepis receptu“. Skontrolujte názov, porcie, suroviny a postup a potom stlačte „Uložiť recept“.</li>
+                    </ol>
+                    <p>AI asistent je samostatná služba. Fotografiu a pokyny mu odovzdáte až vtedy, keď ich sami skopírujete alebo zdieľate.</p>
+                </div>
+            </details>
             <div id="photoAiControls" class="photo-ai-controls hidden">
                 <button id="copyPhotoToAiBtn" class="btn primary full" type="button" disabled>1. Skopírovať fotku pre AI</button>
                 <button id="copyPhotoPromptToAiBtn" class="btn secondary full" type="button" disabled>2. Skopírovať pokyny pre AI</button>

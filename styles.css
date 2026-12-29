@@ -600,6 +600,54 @@ textarea {
     display: none;
 }
 
+.photo-help {
+    margin: 0.75rem 0;
+}
+
+.photo-help > summary {
+    display: block;
+    text-align: center;
+    list-style: none;
+}
+
+.photo-help > summary::-webkit-details-marker {
+    display: none;
+}
+
+.photo-help > summary::after {
+    content: "+";
+    float: right;
+}
+
+.photo-help[open] > summary::after {
+    content: "−";
+}
+
+.photo-help-content {
+    margin-top: 0.5rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--page-border);
+    border-radius: 10px;
+    background: var(--page-card);
+}
+
+.photo-help-content p:first-child,
+.photo-help-content ol:first-child {
+    margin-top: 0;
+}
+
+.photo-help-content p:last-child {
+    margin-bottom: 0;
+}
+
+.photo-help-content ol {
+    padding-left: 1.5rem;
+}
+
+.photo-help-content li + li {
+    margin-top: 0.65rem;
+}
+
 .recipe-item {
     width: 100%;
     min-height: 3.25rem;
