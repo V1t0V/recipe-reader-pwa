@@ -737,23 +737,18 @@ if (el('copyPhotoPromptToAiBtn')) {
     });
 }
 
-const handlePhotoInputChange = async (event) => {
-    const file = event.target.files[0];
-    if (!file) return;
+async function saveSelectedPhoto(file) {
     if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) {
         el('photoStatus').textContent = 'Formát SVG nie je podporovaný. Vyberte fotografiu (JPEG, PNG, WebP alebo HEIC/HEIF).';
-        event.target.value = '';
         return;
     }
     if (file.size > MAX_PHOTO_UPLOAD_BYTES) {
         el('photoStatus').textContent = 'Fotografia je príliš veľká (maximálne 25 MB).';
-        event.target.value = '';
         return;
     }
     const knownImageExtension = /\.(?:jpe?g|png|gif|webp|avif|heic|heif|bmp|tiff?)$/i.test(file.name);
     if (!file.type.startsWith('image/') && !knownImageExtension) {
         el('photoStatus').textContent = 'Vyberte obrazový súbor.';
-        event.target.value = '';
         return;
     }
 
@@ -771,13 +766,111 @@ const handlePhotoInputChange = async (event) => {
         await renderPhotoGallery(photo.id);
     } catch (error) {
         el('photoStatus').textContent = `Fotografiu sa nepodarilo uložiť: ${error.message}`;
+    }
+}
+
+let photoCameraStream = null;
+let photoCameraRequest = 0;
+
+function closePhotoCamera() {
+    photoCameraRequest++;
+    if (photoCameraStream) {
+        photoCameraStream.getTracks().forEach((track) => track.stop());
+        photoCameraStream = null;
+    }
+    el('photoCameraPreview').srcObject = null;
+    el('photoCamera').classList.add('hidden');
+    el('openPhotoCameraBtn').disabled = false;
+    el('takePhotoBtn').disabled = true;
+}
+
+listen('openPhotoCameraBtn', 'click', async () => {
+    const status = el('photoStatus');
+    const mediaDevices = navigator.mediaDevices;
+    if (!mediaDevices || !mediaDevices.getUserMedia || !mediaDevices.getSupportedConstraints || !mediaDevices.getSupportedConstraints().facingMode) {
+        status.textContent = 'Tento prehliadač nepodporuje výber zadného fotoaparátu. Odfoťte recept v aplikácii Fotoaparát a vyberte fotografiu z galérie.';
+        return;
+    }
+
+    const request = ++photoCameraRequest;
+    el('openPhotoCameraBtn').disabled = true;
+    el('photoCamera').classList.remove('hidden');
+    status.textContent = 'Otvára sa zadný fotoaparát. Ak sa zobrazí výzva, povoľte prístup ku kamere.';
+    try {
+        const stream = await mediaDevices.getUserMedia({
+            audio: false,
+            video: { facingMode: { exact: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+        });
+        if (request !== photoCameraRequest) {
+            stream.getTracks().forEach((track) => track.stop());
+            return;
+        }
+        photoCameraStream = stream;
+        const track = stream.getVideoTracks()[0];
+        if (!track || (track.getSettings().facingMode && track.getSettings().facingMode !== 'environment')) {
+            throw new Error('Zariadenie neposkytlo zadný fotoaparát.');
+        }
+        track.onended = () => {
+            if (request !== photoCameraRequest) return;
+            closePhotoCamera();
+            status.textContent = 'Fotoaparát sa vypol. Skúste ho otvoriť znova.';
+        };
+        const preview = el('photoCameraPreview');
+        preview.srcObject = stream;
+        await preview.play();
+        if (request !== photoCameraRequest) return;
+        el('takePhotoBtn').disabled = false;
+        status.textContent = 'Namierte zadný fotoaparát na recept a stlačte Odfotiť.';
+    } catch (error) {
+        if (request !== photoCameraRequest) return;
+        closePhotoCamera();
+        console.error('Could not open rear camera:', error);
+        status.textContent = 'Zadný fotoaparát sa nepodarilo otvoriť. Skontrolujte povolenie ku kamere alebo odfoťte recept v aplikácii Fotoaparát a vyberte ho z galérie.';
+    }
+});
+
+listen('cancelPhotoCameraBtn', 'click', () => {
+    closePhotoCamera();
+    el('photoStatus').textContent = 'Fotoaparát bol zatvorený.';
+});
+
+listen('takePhotoBtn', 'click', async () => {
+    const preview = el('photoCameraPreview');
+    const request = photoCameraRequest;
+    el('takePhotoBtn').disabled = true;
+    try {
+        if (!preview.videoWidth || !preview.videoHeight) throw new Error('Náhľad fotoaparátu ešte nie je pripravený.');
+        const canvas = document.createElement('canvas');
+        canvas.width = preview.videoWidth;
+        canvas.height = preview.videoHeight;
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('Nepodarilo sa pripraviť fotografiu.');
+        context.drawImage(preview, 0, 0);
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+        if (request !== photoCameraRequest) return;
+        if (!blob) throw new Error('Nepodarilo sa vytvoriť fotografiu.');
+        const file = new File([blob], 'recept.jpg', { type: blob.type });
+        closePhotoCamera();
+        await saveSelectedPhoto(file);
+    } catch (error) {
+        if (request !== photoCameraRequest) return;
+        el('photoStatus').textContent = `Fotografiu sa nepodarilo odfotiť: ${error.message}`;
+        el('takePhotoBtn').disabled = false;
+    }
+});
+
+listen('photoGalleryInput', 'change', async (event) => {
+    const file = event.target.files[0];
+    if (!file) return;
+    closePhotoCamera();
+    try {
+        await saveSelectedPhoto(file);
     } finally {
         event.target.value = '';
     }
-};
+});
 
-listen('photoCameraInput', 'change', handlePhotoInputChange);
-listen('photoGalleryInput', 'change', handlePhotoInputChange);
+if (el('photoCamera')) window.addEventListener('pagehide', closePhotoCamera);
 
 async function loadImageAsset(blob) {
     if (window.createImageBitmap) {

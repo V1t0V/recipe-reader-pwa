@@ -33,10 +33,12 @@
                 <button id="copyPhotoPromptToAiBtn" class="btn secondary full" type="button" disabled>2. Skopírovať pokyny pre AI</button>
                 <p id="photoAiStatus" class="status-message" role="status" aria-live="polite"></p>
             </div>
-            <label class="btn primary full file-label">
-                Odfotiť fotografiu
-                <input id="photoCameraInput" type="file" accept="image/*" capture="environment" />
-            </label>
+            <button id="openPhotoCameraBtn" class="btn primary full" type="button">Odfotiť fotografiu</button>
+            <div id="photoCamera" class="photo-camera hidden">
+                <video id="photoCameraPreview" autoplay playsinline muted aria-label="Náhľad zadného fotoaparátu"></video>
+                <button id="takePhotoBtn" class="btn primary full" type="button" disabled>Odfotiť</button>
+                <button id="cancelPhotoCameraBtn" class="btn secondary full" type="button">Zavrieť fotoaparát</button>
+            </div>
             <label class="btn secondary full file-label">
                 Vybrať fotografiu z galérie
                 <input id="photoGalleryInput" type="file" accept="image/*,.jpg,.jpeg,.png,.webp,.heic,.heif" />
