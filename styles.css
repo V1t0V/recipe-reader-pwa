@@ -120,14 +120,11 @@ select {
 }
 
 .reader-back-btn {
-    position: fixed;
-    z-index: 3;
-    right: max(1rem, env(safe-area-inset-right));
-    bottom: max(1rem, env(safe-area-inset-bottom));
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 0.35rem;
-    width: fit-content;
+    width: 100%;
     min-height: 3.5rem;
     text-decoration: none;
 }
@@ -136,6 +133,23 @@ select {
     content: "←";
     font-size: 1.1em;
     line-height: 1;
+}
+
+.reader-bottom-actions {
+    position: fixed;
+    z-index: 3;
+    left: 50%;
+    bottom: max(1rem, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.65rem;
+    width: min(calc(100% - 2rem), 800px);
+}
+
+.reader-bottom-actions .btn {
+    width: 100%;
+    min-height: 3.5rem;
 }
 
 .main-nav,
@@ -231,6 +245,19 @@ select {
 
 .hidden {
     display: none;
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
 }
 
 .fields {
@@ -505,6 +532,10 @@ textarea {
     margin-top: 1rem;
 }
 
+.photo-gallery.hidden {
+    display: none;
+}
+
 .photo-card {
     min-width: 0;
     margin: 0;
@@ -566,7 +597,7 @@ textarea {
 }
 
 .player {
-    padding-bottom: 4.5rem;
+    padding-bottom: 5.5rem;
 }
 
 .player-grid {

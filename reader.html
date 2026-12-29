@@ -24,7 +24,10 @@
     </header>
 
     <main class="container">
-        <a id="backToLibraryBtn" class="btn secondary reader-back-btn" href="./library.html">Recepty</a>
+        <div class="reader-bottom-actions">
+            <button id="deleteBtn" class="btn danger" type="button">Odstrániť</button>
+            <a id="backToLibraryBtn" class="btn secondary reader-back-btn" href="./library.html">Späť na recepty</a>
+        </div>
         <section id="playerCard" class="page card player" aria-labelledby="playerTitle">
             <h2 id="playerTitle" tabindex="-1"></h2>
             <label class="favorite-toggle player-favorite">
@@ -52,9 +55,8 @@
                     <button id="copyScaledIngredientsBtn" class="btn secondary full" type="button">Skopírovať zoznam surovín pre počet porcií</button>
                 </div>
             </section>
-            <p id="currentLine" class="current-line" aria-live="polite"></p>
+            <p id="currentLine" class="visually-hidden" aria-live="polite"></p>
             <button id="editBtn" class="btn secondary full hidden" type="button">Upraviť tento recept</button>
-            <button id="deleteBtn" class="btn danger full">Odstrániť tento recept</button>
 
         </section>
     </main>

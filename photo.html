@@ -27,10 +27,8 @@
         <section id="photoPage" class="page card" aria-labelledby="photoHeading">
             <h2 id="photoHeading" tabindex="-1">Odfotiť recept</h2>
             <p>Odfotografujte recept alebo vyberte fotografiu. Fotografia sa uloží priamo do tohto zariadenia aj bez internetu a bez prepisu. Bežné formáty iOS a Androidu vrátane HEIC/HEIF sa podľa potreby prevedú v zariadení.</p>
-            <p>Aplikácia fotografie sama neposiela na server. Keď budete online, vyberte fotografiu nižšie a skopírujte ju spolu s pokynmi do svojho AI asistenta, alebo ju rovno priraďte k receptu.</p>
+            <p>Aplikácia fotografie sama neposiela na server. Po odfotografovaní môžete fotografiu skopírovať spolu s pokynmi do svojho AI asistenta alebo ju rovno priradiť k receptu.</p>
             <div id="photoAiControls" class="photo-ai-controls hidden">
-                <label for="photoAiSelect">Fotografia na prepis v AI</label>
-                <select id="photoAiSelect" disabled></select>
                 <button id="copyPhotoToAiBtn" class="btn primary full" type="button" disabled>1. Skopírovať fotku pre AI</button>
                 <button id="copyPhotoPromptToAiBtn" class="btn secondary full" type="button" disabled>2. Skopírovať pokyny pre AI</button>
                 <p id="photoAiStatus" class="status-message" role="status" aria-live="polite"></p>
@@ -40,7 +38,7 @@
                 <input id="photoInput" type="file" accept="image/*,.jpg,.jpeg,.png,.webp,.heic,.heif" capture="environment" />
             </label>
             <p id="photoStatus" class="status-message" role="status" aria-live="polite"></p>
-            <div id="photoGallery" class="photo-gallery"></div>
+            <div id="photoGallery" class="photo-gallery hidden"></div>
         </section>
     </main>
 

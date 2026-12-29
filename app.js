@@ -84,6 +84,7 @@ let pendingRecipePhotoId = null;
 let heicLibraryPromise = null;
 let photoPreviewUrls = [];
 let recipePhotoPreviewUrls = [];
+let currentPhotoAiId = '';
 
 // --- Service Worker ---
 if ('serviceWorker' in navigator) {
@@ -498,10 +499,6 @@ function createPhotoId() {
         : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-function photoAiOptionText(photo) {
-    return photo.name || 'Fotografia receptu';
-}
-
 function createPhotoCard(photo) {
     const card = document.createElement('article');
     card.className = 'photo-card';
@@ -586,66 +583,41 @@ function setPhotoAiButtonsDisabled(disabled) {
     if (el('copyPhotoPromptToAiBtn')) el('copyPhotoPromptToAiBtn').disabled = disabled;
 }
 
-function renderPhotoAiSelector(photos, preferredPhotoId = '') {
-    const select = el('photoAiSelect');
-    const currentId = preferredPhotoId || select.value;
-    select.innerHTML = '';
-
-    const placeholder = document.createElement('option');
-    placeholder.value = '';
-    placeholder.textContent = photos.length
-        ? 'Vyberte fotografiu z galérie'
-        : 'Najprv odfoťte alebo vyberte fotografiu';
-    select.appendChild(placeholder);
-    photos.forEach((photo) => {
-        const option = document.createElement('option');
-        option.value = photo.id;
-        option.textContent = photoAiOptionText(photo);
-        select.appendChild(option);
-    });
-
-    const selectedPhoto = photos.find((photo) => photo.id === currentId) || photos[0];
-    select.value = selectedPhoto ? selectedPhoto.id : '';
-    select.disabled = !photos.length;
-    setPhotoAiButtonsDisabled(!selectedPhoto);
-    el('photoAiControls').classList.toggle('hidden', !photos.length);
-    if (selectedPhoto && selectedPhoto.id !== currentId) el('photoAiStatus').textContent = '';
-    if (!photos.length) el('photoAiStatus').textContent = '';
-}
-
-listen('photoAiSelect', 'change', () => {
-    setPhotoAiButtonsDisabled(!el('photoAiSelect').value);
-    el('photoAiStatus').textContent = '';
-});
-
 async function renderPhotoGallery(preferredPhotoId = '') {
     const gallery = el('photoGallery');
     photoPreviewUrls.forEach((url) => URL.revokeObjectURL(url));
     photoPreviewUrls = [];
     gallery.innerHTML = '';
+    currentPhotoAiId = preferredPhotoId;
+    gallery.classList.add('hidden');
+    el('photoAiControls').classList.add('hidden');
+    el('photoAiStatus').textContent = '';
+    setPhotoAiButtonsDisabled(true);
+    if (!currentPhotoAiId) return;
 
     let photos;
     try {
         photos = await getSavedPhotos();
     } catch (error) {
-        renderPhotoAiSelector([]);
+        currentPhotoAiId = '';
         el('photoStatus').textContent = `Galériu sa nepodarilo načítať: ${error.message}`;
         return;
     }
 
-    photos.sort((first, second) => second.createdAt - first.createdAt);
-    renderPhotoAiSelector(photos, preferredPhotoId);
-    if (!photos.length) {
-        const emptyMessage = document.createElement('p');
-        emptyMessage.textContent = 'V galérii zatiaľ nie sú žiadne fotografie receptov.';
-        gallery.appendChild(emptyMessage);
+    const currentPhoto = photos.find((photo) => photo.id === currentPhotoAiId);
+    if (!currentPhoto) {
+        currentPhotoAiId = '';
+        el('photoStatus').textContent = 'Novú fotografiu sa nepodarilo načítať z galérie.';
         return;
     }
-    photos.forEach((photo) => gallery.appendChild(createPhotoCard(photo)));
+    gallery.appendChild(createPhotoCard(currentPhoto));
+    gallery.classList.remove('hidden');
+    el('photoAiControls').classList.remove('hidden');
+    setPhotoAiButtonsDisabled(false);
 }
 
 async function getSelectedAiPhoto() {
-    const photoId = el('photoAiSelect').value;
+    const photoId = currentPhotoAiId;
     if (!photoId) return null;
     const photo = (await getSavedPhotos()).find((savedPhoto) => savedPhoto.id === photoId);
     if (!photo) throw new Error('Vybraná fotografia už nie je dostupná.');
@@ -679,9 +651,8 @@ async function copyPlainText(text) {
 
 listen('copyPhotoToAiBtn', 'click', async () => {
     const status = el('photoAiStatus');
-    if (!el('photoAiSelect').value) {
-        status.textContent = 'Najprv vyberte fotografiu z galérie.';
-        el('photoAiSelect').focus();
+    if (!currentPhotoAiId) {
+        status.textContent = 'Najprv odfoťte alebo vyberte novú fotografiu.';
         return;
     }
 
@@ -730,16 +701,15 @@ listen('copyPhotoToAiBtn', 'click', async () => {
     } catch (error) {
         status.textContent = `Fotografiu sa nepodarilo pripraviť pre AI: ${error.message}`;
     } finally {
-        setPhotoAiButtonsDisabled(!el('photoAiSelect').value);
+        setPhotoAiButtonsDisabled(!currentPhotoAiId);
     }
 });
 
 if (el('copyPhotoPromptToAiBtn')) {
     el('copyPhotoPromptToAiBtn').addEventListener('click', async () => {
         const status = el('photoAiStatus');
-        if (!el('photoAiSelect').value) {
-            status.textContent = 'Najprv vyberte fotografiu z galérie.';
-            el('photoAiSelect').focus();
+        if (!currentPhotoAiId) {
+            status.textContent = 'Najprv odfoťte alebo vyberte novú fotografiu.';
             return;
         }
 
@@ -755,7 +725,7 @@ if (el('copyPhotoPromptToAiBtn')) {
         } catch (error) {
             status.textContent = `Pokyny sa nepodarilo pripraviť pre AI: ${error.message}`;
         } finally {
-            setPhotoAiButtonsDisabled(!el('photoAiSelect').value);
+            setPhotoAiButtonsDisabled(!currentPhotoAiId);
         }
     });
 }
@@ -1230,6 +1200,11 @@ function recipesForCurrentList() {
     }
     const origin = document.body.dataset.page === 'myRecipesPage' ? 'manual' : 'imported';
     return recipes.filter((recipe) => recipe.origin === origin);
+}
+
+function setCurrentLine(message) {
+    const currentLine = el('currentLine');
+    currentLine.textContent = message;
 }
 
 function urlWithLibraryState(relativeUrl) {
@@ -1787,7 +1762,7 @@ function openRecipe(recipe) {
     el('desiredServingsInput').value = Number.isInteger(recipe.servings) ? recipe.servings : '';
     renderScaledIngredients();
     renderRecipePhotos(recipe);
-    el('currentLine').textContent = 'Ťuknite na Čítať suroviny alebo Čítať postup.';
+    setCurrentLine('');
     el('playerTitle').focus();
 }
 
@@ -2284,7 +2259,7 @@ function speakCurrent(replaceCurrent = false) {
         return;
     }
     const text = queue[queueIndex];
-    el('currentLine').textContent = `(${queueIndex + 1}/${queue.length}) ${text}`;
+    setCurrentLine(`(${queueIndex + 1}/${queue.length}) ${text}`);
 
     const requestId = ++speechRequestId;
     if (replaceCurrent) speechSynthesis.cancel();
@@ -2312,7 +2287,7 @@ function speakCurrent(replaceCurrent = false) {
         if (!isSpeaking || requestId !== speechRequestId) return;
         isSpeaking = false;
         releaseScreenWakeLock();
-        el('currentLine').textContent = `Prehrávanie sa nepodarilo (${event.error}). Skúste inú rýchlosť alebo hlas.`;
+        setCurrentLine(`Prehrávanie sa nepodarilo (${event.error}). Skúste inú rýchlosť alebo hlas.`);
     };
     isSpeaking = true;
     acquireScreenWakeLock();
@@ -2323,14 +2298,14 @@ function speakCurrent(replaceCurrent = false) {
         if (requestId !== speechRequestId) return;
         isSpeaking = false;
         releaseScreenWakeLock();
-        el('currentLine').textContent = `Prehrávanie sa nepodarilo: ${error.message}`;
+        setCurrentLine(`Prehrávanie sa nepodarilo: ${error.message}`);
     }
 }
 
 function startSection(items) {
     if (!items || !items.length) {
         if (isSpeaking || speechSynthesis.speaking || speechSynthesis.pending) stopSpeech();
-        el('currentLine').textContent = 'Táto sekcia je prázdna.';
+        setCurrentLine('Táto sekcia je prázdna.');
         return;
     }
     if (isSpeaking || speechSynthesis.speaking || speechSynthesis.pending) stopSpeech();
@@ -2435,6 +2410,6 @@ recipesReadyPromise = (async () => {
     } catch (error) {
         console.error('Failed to initialize recipe storage:', error);
         if (el('recipeList')) el('recipeList').textContent = `Recepty sa nepodarilo načítať: ${error.message}`;
-        if (el('currentLine')) el('currentLine').textContent = `Recepty sa nepodarilo načítať: ${error.message}`;
+        if (el('currentLine')) setCurrentLine(`Recepty sa nepodarilo načítať: ${error.message}`);
     }
 })();
