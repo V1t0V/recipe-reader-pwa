@@ -529,30 +529,12 @@ function createPhotoCard(photo) {
 
     const actions = document.createElement('div');
     actions.className = 'photo-actions';
-    const saveToGalleryButton = document.createElement('button');
-    saveToGalleryButton.type = 'button';
-    saveToGalleryButton.className = 'btn secondary';
-    saveToGalleryButton.textContent = 'Uložiť cez ponuku telefónu';
-    saveToGalleryButton.addEventListener('click', async () => {
-        const name = `${(photo.name || 'recept').replace(/\.[^.]+$/, '')}.jpg`;
-        const file = new File([photo.blob], name, { type: 'image/jpeg' });
-        const shareData = { files: [file] };
-        if (!navigator.share || !navigator.canShare || !navigator.canShare(shareData)) {
-            cardStatus.textContent = 'Tento prehliadač nepodporuje zdieľanie fotografie. Skúste iný prehliadač v telefóne.';
-            return;
-        }
-
-        cardStatus.textContent = 'V ponuke telefónu vyberte uloženie fotografie, ak je dostupné.';
-        try {
-            await navigator.share(shareData);
-            cardStatus.textContent = 'Ponuka telefónu bola použitá. Uloženie overte v galérii telefónu.';
-        } catch (error) {
-            cardStatus.textContent = error.name === 'AbortError'
-                ? 'Uloženie cez ponuku telefónu bolo zrušené.'
-                : `Ponuku telefónu sa nepodarilo otvoriť: ${error.message}`;
-        }
-    });
-    actions.appendChild(saveToGalleryButton);
+    const downloadLink = document.createElement('a');
+    downloadLink.className = 'btn secondary';
+    downloadLink.href = imageUrl;
+    downloadLink.download = `${(photo.name || 'recept').replace(/\.[^.]+$/, '')}.jpg`;
+    downloadLink.textContent = 'Stiahnuť fotografiu';
+    actions.appendChild(downloadLink);
 
     const attachButton = document.createElement('button');
     attachButton.type = 'button';
