@@ -39,6 +39,13 @@ body[data-page="libraryPage"] {
     --page-accent: #3ddc84;
 }
 
+body[data-page="myRecipesPage"] {
+    --page-bg: #082917;
+    --page-card: #0e3d23;
+    --page-border: #63e6a0;
+    --page-accent: #3ddc84;
+}
+
 body[data-page="playerCard"] {
     --page-bg: #072b33;
     --page-card: #0c3c47;
@@ -51,6 +58,20 @@ body[data-page="favoritesPage"] {
     --page-card: #42182f;
     --page-border: #f4a3c7;
     --page-accent: #ff5fa2;
+}
+
+body[data-page="voiceSettingsPage"] {
+    --page-bg: #260d36;
+    --page-card: #36144d;
+    --page-border: #d59bff;
+    --page-accent: #cf7dff;
+}
+
+body[data-page="homePage"] {
+    --page-bg: #081e3f;
+    --page-card: #0d2b57;
+    --page-border: #6cb0ff;
+    --page-accent: #4da3ff;
 }
 
 * {
@@ -131,6 +152,58 @@ select {
     text-decoration: none;
 }
 
+.main-menu-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+    gap: 0.75rem;
+    margin-top: 1rem;
+}
+
+.main-menu-card {
+    display: grid;
+    gap: 0.35rem;
+    min-height: 7rem;
+    padding: 1rem;
+    border: 2px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    text-decoration: none;
+}
+
+.main-menu-card strong {
+    font-size: 1.15rem;
+}
+
+.main-menu-card span {
+    color: var(--muted-text);
+}
+
+.main-menu-card:focus-visible {
+    outline: 4px solid var(--focus);
+    outline-offset: 3px;
+}
+
+.main-menu-card.menu-add {
+    background: #004ca3;
+}
+
+.main-menu-card.menu-photo {
+    background: #6a1b9a;
+}
+
+.main-menu-card.menu-library,
+.main-menu-card.menu-mine {
+    background: #00632f;
+}
+
+.main-menu-card.menu-favorites {
+    background: #880e4f;
+}
+
+.main-menu-card.menu-voice {
+    background: #455a64;
+}
+
 .container {
     max-width: 800px;
     margin: 0 auto;
@@ -196,13 +269,6 @@ textarea::placeholder {
 
 textarea {
     resize: vertical;
-}
-
-.full-recipe-text {
-    min-height: 18rem;
-    margin: 0.35rem 0 0.75rem;
-    font-size: 1.2rem;
-    line-height: 1.7;
 }
 
 .btn {
@@ -503,12 +569,35 @@ textarea {
     padding-bottom: 4.5rem;
 }
 
-.player-grid,
-.transport {
+.player-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
     gap: 0.65rem;
     margin: 1rem 0;
+}
+
+body[data-page="playerCard"] #backToLibraryBtn {
+    background: #283593;
+}
+
+body[data-page="playerCard"] #showServingsBtn {
+    background: #4a148c;
+}
+
+body[data-page="playerCard"] #readIngredientsBtn {
+    background: #8d4e00;
+}
+
+body[data-page="playerCard"] #readStepsBtn {
+    background: #880e4f;
+}
+
+body[data-page="playerCard"] #editBtn {
+    background: #6d4c41;
+}
+
+body[data-page="playerCard"] #deleteBtn {
+    background: #b00020;
 }
 
 .current-line {
@@ -615,9 +704,6 @@ textarea {
         width: 100%;
     }
 
-    .transport {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
 }
 
 @media (forced-colors: active) {

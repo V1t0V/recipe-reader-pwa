@@ -19,10 +19,7 @@
     <header class="topbar">
         <h1>Čítačka receptov</h1>
         <nav class="main-nav" aria-label="Hlavná navigácia">
-            <a class="btn secondary" href="./index.html">Pridať recept</a>
-            <a class="btn secondary" href="./photo.html">Odfotiť recept</a>
-            <a class="btn secondary" href="./library.html" aria-current="page">Uložené recepty</a>
-            <a class="btn secondary" href="./favorites.html">Obľúbené</a>
+            <a class="btn secondary" href="./index.html">Hlavné menu</a>
         </nav>
     </header>
 
@@ -35,72 +32,30 @@
                 <span id="recipeFavoriteLabel">Pridať do obľúbených</span>
             </label>
             <p id="recipeFavoriteStatus" class="status-message" role="status" aria-live="polite"></p>
-            <label for="fullRecipeText">Celý recept</label>
-            <textarea id="fullRecipeText" class="full-recipe-text" rows="12" readonly></textarea>
             <section id="recipePhotosSection" class="recipe-photos hidden" aria-labelledby="recipePhotosHeading">
                 <h3 id="recipePhotosHeading">Fotografia priradená k receptu</h3>
                 <div id="recipePhotosList" class="photo-gallery"></div>
-            </section>
-            <section class="servings-calculator" aria-labelledby="servingsHeading">
-                <button id="showServingsBtn" class="btn primary full" type="button"
-                    aria-expanded="false" aria-controls="servingsPanel">Prepočet surovín podľa počtu požadovaných porcií</button>
-                <div id="servingsPanel" class="servings-panel hidden">
-                    <h3 id="servingsHeading">Prepočet surovín podľa počtu požadovaných porcií</h3>
-                    <label for="desiredServingsInput">Požadované porcie</label>
-                    <input id="desiredServingsInput" type="number" min="1" step="1" inputmode="numeric" required />
-                    <p id="servingsStatus" class="status-message" role="status" aria-live="polite"></p>
-                    <div id="scaledIngredients"></div>
-                </div>
-            </section>
-            <section class="shopping-list" aria-labelledby="shoppingListHeading">
-                <button id="showShoppingListBtn" class="btn primary full" type="button"
-                    aria-expanded="false" aria-controls="shoppingListPanel">Zoznam surovín na nákup</button>
-                <div id="shoppingListPanel" class="shopping-list-panel hidden">
-                    <h3 id="shoppingListHeading">Zoznam surovín na nákup</h3>
-                    <p id="shoppingListStatus" class="status-message" role="status" aria-live="polite"></p>
-                    <ul id="shoppingListItems"></ul>
-                    <button id="copyShoppingListBtn" class="btn secondary full hidden" type="button">Skopírovať zoznam surovín</button>
-                </div>
             </section>
             <div class="player-grid">
                 <button id="readIngredientsBtn" class="btn big primary">Čítať suroviny</button>
                 <button id="readStepsBtn" class="btn big primary">Čítať postup</button>
             </div>
-            <div class="transport">
-                <button id="prevBtn" class="btn big secondary">Predch.</button>
-                <button id="playPauseBtn" class="btn big success">Prehrať / Pozastaviť</button>
-                <button id="repeatBtn" class="btn big secondary">Zopakovať</button>
-                <button id="nextBtn" class="btn big secondary">Ďalší</button>
-            </div>
-            <p id="currentLine" class="current-line" aria-live="polite"></p>
-            <button id="editBtn" class="btn secondary full" type="button">Upraviť tento recept</button>
-            <button id="deleteBtn" class="btn danger full">Odstrániť tento recept</button>
-
-            <section class="voice-settings" aria-labelledby="voiceHeading">
-                <h3 id="voiceHeading">Nastavenia hlasu</h3>
-                <div class="fields">
-                    <label>
-                        Hlas
-                        <select id="voiceSelect"></select>
-                    </label>
-                    <label>
-                        Rýchlosť
-                        <select id="speedSelect">
-                            <option value="1.0" selected>1.0x</option>
-                            <option value="1.1">1.1x</option>
-                            <option value="1.2">1.2x</option>
-                            <option value="1.3">1.3x</option>
-                            <option value="1.4">1.4x</option>
-                            <option value="1.5">1.5x</option>
-                            <option value="1.6">1.6x</option>
-                            <option value="1.7">1.7x</option>
-                            <option value="1.8">1.8x</option>
-                            <option value="1.9">1.9x</option>
-                            <option value="2.0">2.0x</option>
-                        </select>
-                    </label>
+            <section class="servings-calculator" aria-labelledby="servingsHeading">
+                <button id="showServingsBtn" class="btn primary full" type="button"
+                    aria-expanded="false" aria-controls="servingsPanel">Prepočet surovín podľa počtu požadovaných porcií</button>
+                <div id="servingsPanel" class="servings-panel hidden">
+                    <h3 id="servingsHeading">Prepočet surovín podľa počtu požadovaných porcií</h3>
+                    <label for="desiredServingsInput">Počet porcií z pôvodného receptu</label>
+                    <input id="desiredServingsInput" type="number" min="1" step="1" inputmode="numeric" required />
+                    <p id="servingsStatus" class="status-message" role="status" aria-live="polite"></p>
+                    <div id="scaledIngredients"></div>
+                    <button id="copyScaledIngredientsBtn" class="btn secondary full" type="button">Skopírovať zoznam surovín pre počet porcií</button>
                 </div>
             </section>
+            <p id="currentLine" class="current-line" aria-live="polite"></p>
+            <button id="editBtn" class="btn secondary full hidden" type="button">Upraviť tento recept</button>
+            <button id="deleteBtn" class="btn danger full">Odstrániť tento recept</button>
+
         </section>
     </main>
 

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="sk">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; worker-src 'self'; connect-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta name="theme-color" content="#082917" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <title>Moje recepty – Čítačka receptov</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <link rel="stylesheet" href="./styles.css" />
+</head>
+
+<body data-page="myRecipesPage">
+    <header class="topbar">
+        <h1>Čítačka receptov</h1>
+        <nav class="main-nav" aria-label="Hlavná navigácia">
+            <a class="btn secondary" href="./index.html">Hlavné menu</a>
+        </nav>
+    </header>
+
+    <main class="container">
+        <section id="libraryPage" class="page card" aria-labelledby="libraryHeading">
+            <h2 id="libraryHeading" tabindex="-1">Moje recepty</h2>
+            <p>Ťuknite na recept, ktorý chcete čítať.</p>
+            <div class="backup-actions">
+                <button id="exportBtn" class="btn secondary" type="button">Exportovať recepty a fotografie</button>
+                <button id="categorizeRecipesBtn" class="btn secondary" type="button">Roztriediť recepty podľa typu jedla</button>
+            </div>
+            <p>Záloha obsahuje uložené recepty aj fotografie a môže mať väčšiu veľkosť.</p>
+            <p id="backupStatus" class="status-message" role="status" aria-live="polite"></p>
+            <nav id="recipeCategories" class="recipe-categories hidden" aria-label="Kategórie receptov"></nav>
+            <div class="recipe-filters">
+                <div class="recipe-search">
+                    <label for="recipeSearchInput">Hľadať v názve</label>
+                    <input id="recipeSearchInput" type="search" autocomplete="off" />
+                </div>
+                <label for="recipeSortSelect">Zoradiť podľa
+                    <select id="recipeSortSelect">
+                        <option value="title-asc">Názov (A – Z)</option>
+                        <option value="title-desc">Názov (Z – A)</option>
+                        <option value="servings-asc">Počet porcií (najmenej)</option>
+                        <option value="servings-desc">Počet porcií (najviac)</option>
+                    </select>
+                </label>
+            </div>
+            <p id="recipeResultsCount" class="recipe-results-count" role="status" aria-live="polite"></p>
+            <p id="recipeActiveFilters" class="recipe-active-filters"></p>
+            <div id="recipeList" class="recipe-list"></div>
+            <nav id="recipePagination" class="pagination hidden" aria-label="Stránkovanie receptov"></nav>
+            <aside class="card conversion-guide" aria-labelledby="conversionHeading">
+                <h2 id="conversionHeading">Pomoc: orientačné prevody</h2>
+                <ul>
+                    <li>1 zarovnaná čajová lyžička = 5 ml. V gramoch závisí od suroviny: voda približne 5 g, cukor 4 g, hladká múka 2,5 g.</li>
+                    <li>1 metrická šálka = 250 ml; americká šálka má približne 240 ml. Hmotnosť závisí od suroviny: hladká múka približne 130 g, cukor 200 g.</li>
+                </ul>
+                <p>Hodnoty sú približné; závisia od suroviny a od toho, ako je odmerka naplnená.</p>
+            </aside>
+        </section>
+    </main>
+
+    <script src="./app.js"></script>
+</body>
+
+</html>

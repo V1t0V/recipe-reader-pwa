@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="sk">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; worker-src 'self'; connect-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta name="theme-color" content="#260d36" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <title>Nastavenia hlasu – Čítačka receptov</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <link rel="stylesheet" href="./styles.css" />
+</head>
+
+<body data-page="voiceSettingsPage">
+    <header class="topbar">
+        <h1>Čítačka receptov</h1>
+        <nav class="main-nav" aria-label="Hlavná navigácia">
+            <a class="btn secondary" href="./index.html">Hlavné menu</a>
+        </nav>
+    </header>
+
+    <main class="container">
+        <section class="page card voice-settings" aria-labelledby="voiceHeading">
+            <h2 id="voiceHeading" tabindex="-1">Nastavenia hlasu</h2>
+            <p>Vyberte hlas a rýchlosť čítania receptov. Nastavenia sa uložia v tomto zariadení.</p>
+            <div class="fields">
+                <label for="voiceSelect">
+                    Hlas
+                    <select id="voiceSelect"></select>
+                </label>
+                <label for="speedSelect">
+                    Rýchlosť
+                    <select id="speedSelect">
+                        <option value="1.0">1.0x</option>
+                        <option value="1.1">1.1x</option>
+                        <option value="1.2">1.2x</option>
+                        <option value="1.3">1.3x</option>
+                        <option value="1.4">1.4x</option>
+                        <option value="1.5">1.5x</option>
+                        <option value="1.6">1.6x</option>
+                        <option value="1.7">1.7x</option>
+                        <option value="1.8">1.8x</option>
+                        <option value="1.9">1.9x</option>
+                        <option value="2.0">2.0x</option>
+                    </select>
+                </label>
+            </div>
+        </section>
+    </main>
+
+    <script src="./app.js"></script>
+</body>
+
+</html>

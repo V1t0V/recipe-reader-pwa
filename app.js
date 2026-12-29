@@ -81,7 +81,6 @@ let isSpeaking = false;
 let speechRequestId = 0;
 let editingRecipeId = null;
 let pendingRecipePhotoId = null;
-let shoppingListText = '';
 let heicLibraryPromise = null;
 let photoPreviewUrls = [];
 let recipePhotoPreviewUrls = [];
@@ -408,35 +407,37 @@ function saveStoredRecipe(value) {
 }
 
 async function loadRecipes() {
-    const storedRecipes = await getStoredRecipes();
-    if (storedRecipes.length) {
+    let loadedRecipes = await getStoredRecipes();
+    let shouldPersistRecipes = loadedRecipes.length === 0;
+    if (!loadedRecipes.length) {
         try {
-            localStorage.removeItem(STORAGE_KEY);
+            const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+            if (Array.isArray(parsed)) {
+                loadedRecipes = parsed.filter((item) =>
+                    item && typeof item === 'object' && typeof item.title === 'string'
+                );
+            }
         } catch (error) {
-            console.warn('Could not remove migrated recipes from localStorage:', error);
+            console.error('Could not read recipes from localStorage:', error);
         }
-        return storedRecipes;
     }
 
-    let legacyRecipes = [];
-    try {
-        const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-        if (Array.isArray(parsed)) {
-            legacyRecipes = parsed.filter((item) =>
-                item && typeof item === 'object' && typeof item.title === 'string'
-            );
-        }
-    } catch (error) {
-        console.error('Could not read recipes from localStorage:', error);
+    const recipesWithOrigins = loadedRecipes.map((recipe) => {
+        const origin = recipe.origin === 'manual' ? 'manual' : 'imported';
+        if (recipe.origin === origin) return recipe;
+        shouldPersistRecipes = true;
+        return { ...recipe, origin };
+    });
+    if (shouldPersistRecipes && recipesWithOrigins.length) {
+        await saveStoredRecipes(recipesWithOrigins);
     }
 
-    if (legacyRecipes.length) await saveStoredRecipes(legacyRecipes);
     try {
         localStorage.removeItem(STORAGE_KEY);
     } catch (error) {
         console.warn('Could not remove migrated recipes from localStorage:', error);
     }
-    return legacyRecipes;
+    return recipesWithOrigins;
 }
 
 function getSavedPhotos() {
@@ -536,7 +537,7 @@ function createPhotoCard(photo) {
     attachButton.className = 'btn success';
     attachButton.textContent = 'Priradiť k receptu';
     attachButton.addEventListener('click', () => {
-        window.location.href = `./index.html?photoId=${encodeURIComponent(photo.id)}`;
+        window.location.href = `./add-recipe.html?photoId=${encodeURIComponent(photo.id)}`;
     });
     actions.appendChild(attachButton);
 
@@ -1066,6 +1067,7 @@ listen('saveBtn', 'click', async () => {
         servings,
         photoIds: [...photoIds],
         steps: splitLines('stepsInput'),
+        origin: editingRecipeId && activeRecipe ? activeRecipe.origin : 'manual',
         isFavorite: editingRecipeId && activeRecipe ? activeRecipe.isFavorite === true : false
     };
     if (prefs.categorizeRecipes) {
@@ -1148,7 +1150,7 @@ function initializeAddPage() {
     const recipe = recipes.find((savedRecipe) => String(savedRecipe.id) === editId);
     if (!recipe) {
         alert('Tento recept sa už nenašiel v uložených receptoch.');
-        window.location.replace('./library.html');
+        window.location.replace(recipeListUrlFromCurrentRoute());
         return;
     }
     populateRecipeFormForEditing(recipe);
@@ -1157,7 +1159,7 @@ function initializeAddPage() {
 listen('editBtn', 'click', () => {
     if (!activeRecipe) return;
     stopSpeech();
-    window.location.href = urlWithLibraryState(`./index.html?edit=${encodeURIComponent(activeRecipe.id)}`);
+    window.location.href = urlWithLibraryState(`./add-recipe.html?edit=${encodeURIComponent(activeRecipe.id)}`);
 });
 
 listen('cancelEditBtn', 'click', () => {
@@ -1202,8 +1204,14 @@ function getLibraryStateParams() {
         ? selectedRecipeCategory
         : currentParams.get('category') || '';
     const source = el('recipeList')
-        ? document.body.dataset.page === 'favoritesPage' ? 'favorites' : 'library'
-        : currentParams.get('source') || 'library';
+        ? document.body.dataset.page === 'favoritesPage'
+            ? 'favorites'
+            : document.body.dataset.page === 'myRecipesPage' ? 'mine' : 'library'
+        : currentParams.get('source') || (
+            el('addPage') && (!currentParams.has('edit') || activeRecipe?.origin === 'manual')
+                ? 'mine'
+                : 'library'
+        );
     const page = el('recipeList')
         ? libraryPageNumber
         : Number(currentParams.get('page'));
@@ -1211,9 +1219,17 @@ function getLibraryStateParams() {
     if (search) state.set('search', search);
     if (sort && sort !== 'title-asc') state.set('sort', sort);
     if (category) state.set('category', category);
-    if (source === 'favorites') state.set('source', source);
+    if (source === 'favorites' || source === 'mine') state.set('source', source);
     if (Number.isInteger(page) && page > 1) state.set('page', String(page));
     return state;
+}
+
+function recipesForCurrentList() {
+    if (document.body.dataset.page === 'favoritesPage') {
+        return recipes.filter((recipe) => recipe.isFavorite === true);
+    }
+    const origin = document.body.dataset.page === 'myRecipesPage' ? 'manual' : 'imported';
+    return recipes.filter((recipe) => recipe.origin === origin);
 }
 
 function urlWithLibraryState(relativeUrl) {
@@ -1223,8 +1239,9 @@ function urlWithLibraryState(relativeUrl) {
 }
 
 function recipeListUrlFromCurrentRoute() {
-    const source = getLibraryStateParams().get('source') === 'favorites' ? 'favorites' : 'library';
-    return urlWithLibraryState(`./${source}.html`);
+    const source = getLibraryStateParams().get('source');
+    const page = source === 'favorites' ? 'favorites' : source === 'mine' ? 'my-recipes' : 'library';
+    return urlWithLibraryState(`./${page}.html`);
 }
 
 const FALLBACK_RECIPE_CATEGORY = 'Domáce základy a špeciality';
@@ -1433,8 +1450,9 @@ function renderRecipeCategories() {
     const container = el('recipeCategories');
     if (!container) return;
     container.innerHTML = '';
+    const listRecipes = recipesForCurrentList();
     const availableCategories = new Set();
-    recipes.forEach((recipe) => {
+    listRecipes.forEach((recipe) => {
         if (RECIPE_CATEGORIES.some((category) => category.name === recipe.category)) {
             availableCategories.add(recipe.category);
         }
@@ -1455,7 +1473,7 @@ function renderRecipeCategories() {
 
     const searchInput = el('recipeSearchInput');
     const normalizedQuery = normalizeSearchText(searchInput ? searchInput.value.trim() : '');
-    const searchMatches = recipes.filter((recipe) => recipeMatchesQuery(recipe, normalizedQuery));
+    const searchMatches = listRecipes.filter((recipe) => recipeMatchesQuery(recipe, normalizedQuery));
     const counts = new Map();
     searchMatches.forEach((recipe) => {
         if (availableCategories.has(recipe.category)) {
@@ -1536,7 +1554,8 @@ function renderList() {
     container.innerHTML = '';
     renderRecipeCategories();
     const favoritesOnly = document.body.dataset.page === 'favoritesPage';
-    const listRecipes = favoritesOnly ? recipes.filter((recipe) => recipe.isFavorite === true) : recipes;
+    const myRecipesOnly = document.body.dataset.page === 'myRecipesPage';
+    const listRecipes = recipesForCurrentList();
     const searchInput = el('recipeSearchInput');
     const rawQuery = searchInput ? searchInput.value.trim() : '';
     const activeFilters = [];
@@ -1559,7 +1578,9 @@ function renderList() {
         const emptyMessage = document.createElement('p');
         emptyMessage.textContent = favoritesOnly
             ? 'Zatiaľ nemáte žiadne obľúbené recepty.'
-            : 'Zatiaľ nie sú uložené žiadne recepty.';
+            : myRecipesOnly
+                ? 'Zatiaľ ste nepridali žiadne recepty.'
+                : 'Zatiaľ nemáte importované žiadne recepty.';
         container.appendChild(emptyMessage);
         return;
     }
@@ -1698,23 +1719,29 @@ if (el('recipeSortSelect')) {
 
 listen('categorizeRecipesBtn', 'click', async () => {
     if (!await waitForRecipesReady()) return;
-    if (!recipes.length) {
-        el('backupStatus').textContent = 'Najprv pridajte aspoň jeden recept.';
+    const listRecipes = recipesForCurrentList();
+    if (!listRecipes.length) {
+        el('backupStatus').textContent = document.body.dataset.page === 'myRecipesPage'
+            ? 'Najprv pridajte aspoň jeden recept.'
+            : 'Najprv importujte aspoň jeden recept.';
         return;
     }
 
     const button = el('categorizeRecipesBtn');
     const previousRecipes = recipes;
+    const listRecipeIds = new Set(listRecipes.map((recipe) => recipe.id));
     button.disabled = true;
     el('backupStatus').textContent = 'Roztrieďujú sa recepty podľa typu jedla a použitia…';
     try {
-        recipes = recipes.map((recipe) => ({ ...recipe, category: categorizeRecipe(recipe) }));
+        recipes = recipes.map((recipe) =>
+            listRecipeIds.has(recipe.id) ? { ...recipe, category: categorizeRecipe(recipe) } : recipe
+        );
         await saveStoredRecipes(recipes);
         prefs.categorizeRecipes = true;
         writeStorageItem(PREFS_KEY, prefs);
         selectedRecipeCategory = '';
         renderList();
-        el('backupStatus').textContent = `Kategorizovaných receptov: ${recipes.length}. Každý recept je priradený do kategórie.`;
+        el('backupStatus').textContent = `Kategorizovaných receptov: ${listRecipes.length}. Každý recept je priradený do kategórie.`;
     } catch (error) {
         recipes = previousRecipes;
         console.error('Failed to categorize recipes:', error);
@@ -1732,14 +1759,20 @@ function openRecipe(recipe) {
     }
     stopSpeech();
     activeRecipe = recipe;
-    const returnToFavorites = getLibraryStateParams().get('source') === 'favorites';
+    const returnSource = getLibraryStateParams().get('source');
+    el('editBtn').classList.toggle('hidden', returnSource !== 'mine' && returnSource !== 'favorites');
     const returnUrl = new URL(recipeListUrlFromCurrentRoute());
     returnUrl.searchParams.set('focus', String(recipe.id));
     el('backToLibraryBtn').href = returnUrl.toString();
-    el('backToLibraryBtn').textContent = returnToFavorites ? 'Obľúbené' : 'Recepty';
+    el('backToLibraryBtn').textContent = returnSource === 'favorites'
+        ? 'Obľúbené'
+        : returnSource === 'mine' ? 'Moje recepty' : 'Recepty';
     const currentNavLink = document.querySelector('.main-nav a[aria-current="page"]');
+    const returnPage = returnSource === 'favorites'
+        ? 'favorites'
+        : returnSource === 'mine' ? 'my-recipes' : 'library';
     const returnNavLink = document.querySelector(
-        `.main-nav a[href="./${returnToFavorites ? 'favorites' : 'library'}.html"]`
+        `.main-nav a[href="./${returnPage}.html"]`
     );
     if (currentNavLink && currentNavLink !== returnNavLink) currentNavLink.removeAttribute('aria-current');
     if (returnNavLink) returnNavLink.setAttribute('aria-current', 'page');
@@ -1750,19 +1783,7 @@ function openRecipe(recipe) {
         : 'Pridať do obľúbených';
     el('recipeFavoriteStatus').textContent = '';
     resetServingsCalculator();
-    resetShoppingList();
     el('playerTitle').textContent = recipe.title;
-    const formatSection = (heading, items) =>
-        `${heading}:\n${items && items.length ? items.join('\n') : 'Neuvedené.'}`;
-    el('fullRecipeText').value = [
-        recipe.title,
-        '',
-        `Porcie v pôvodnom recepte: ${Number.isInteger(recipe.servings) ? recipe.servings : 'Neuvedené.'}`,
-        '',
-        formatSection('Suroviny', recipe.ingredients),
-        '',
-        formatSection('Postup', recipe.steps)
-    ].join('\n');
     el('desiredServingsInput').value = Number.isInteger(recipe.servings) ? recipe.servings : '';
     renderScaledIngredients();
     renderRecipePhotos(recipe);
@@ -1789,16 +1810,6 @@ function resetServingsCalculator() {
     el('showServingsBtn').setAttribute('aria-expanded', 'false');
     el('showServingsBtn').textContent = 'Prepočet surovín podľa počtu požadovaných porcií';
     el('servingsPanel').classList.add('hidden');
-}
-
-function resetShoppingList() {
-    shoppingListText = '';
-    el('showShoppingListBtn').setAttribute('aria-expanded', 'false');
-    el('showShoppingListBtn').textContent = 'Zoznam surovín na nákup';
-    el('shoppingListPanel').classList.add('hidden');
-    el('shoppingListStatus').textContent = '';
-    el('shoppingListItems').innerHTML = '';
-    el('copyShoppingListBtn').classList.add('hidden');
 }
 
 async function renderRecipePhotos(recipe) {
@@ -1962,58 +1973,39 @@ function appendIngredientList(ingredients) {
     el('scaledIngredients').appendChild(list);
 }
 
-function renderShoppingList() {
-    const items = el('shoppingListItems');
-    const status = el('shoppingListStatus');
-    const copyButton = el('copyShoppingListBtn');
-    items.innerHTML = '';
-    copyButton.classList.add('hidden');
-    shoppingListText = '';
-
+listen('copyScaledIngredientsBtn', 'click', async () => {
     const requestedServingsText = el('desiredServingsInput').value.trim();
-    if (!requestedServingsText) {
-        status.textContent = 'Najprv zadajte požadovaný počet porcií v časti „Prepočet surovín podľa počtu požadovaných porcií“.';
-        return;
-    }
-
     const requestedServings = Number(requestedServingsText);
     if (!Number.isInteger(requestedServings) || requestedServings < 1) {
-        status.textContent = 'Zadajte požadovaný počet porcií ako celé číslo väčšie ako nula.';
+        el('servingsStatus').textContent = 'Zadajte počet porcií ako celé číslo väčšie ako nula.';
         return;
     }
 
     const originalServings = activeRecipe?.servings;
     if (!Number.isInteger(originalServings) || originalServings < 1) {
-        status.textContent = 'Na správny prepočet najprv upravte recept a zadajte počet porcií v pôvodnom recepte.';
+        el('servingsStatus').textContent =
+            'Na kopírovanie prepočítaných surovín musí byť zadaný počet porcií v pôvodnom recepte.';
         return;
     }
 
-    const ingredients = activeRecipe.ingredients || [];
-    if (!ingredients.length) {
-        status.textContent = 'Tento recept nemá zadané suroviny.';
+    const ingredientLines = [...el('scaledIngredients').querySelectorAll('li')]
+        .map((item) => item.textContent);
+    if (!ingredientLines.length) {
+        el('servingsStatus').textContent = 'Nie sú dostupné suroviny na skopírovanie.';
         return;
     }
 
-    const scaled = ingredients.map((ingredient) =>
-        scaleIngredientLine(ingredient, requestedServings / originalServings)
-    );
-    scaled.forEach((ingredient) => {
-        const item = document.createElement('li');
-        item.textContent = ingredient.text;
-        items.appendChild(item);
-    });
-
-    shoppingListText = [
+    const text = [
         `Zoznam surovín na nákup – ${activeRecipe.title}`,
-        `Požadované porcie: ${requestedServings}`,
+        `Počet porcií: ${requestedServings}`,
         '',
-        ...scaled.map((ingredient) => ingredient.text)
+        ...ingredientLines
     ].join('\n');
-    status.textContent = scaled.some((ingredient) => !ingredient.scaled)
-        ? 'Zoznam je prepočítaný na požadované porcie. Položky bez číselného množstva zostali nezmenené.'
-        : `Zoznam je prepočítaný na ${requestedServings} porcií.`;
-    copyButton.classList.remove('hidden');
-}
+    const copied = await copyPlainText(text);
+    el('servingsStatus').textContent = copied
+        ? `Zoznam surovín pre ${requestedServings} porcií bol skopírovaný.`
+        : 'Zoznam sa nepodarilo skopírovať. Skúste to znova alebo ho skopírujte ručne.';
+});
 
 function openServingsPanel() {
     el('servingsPanel').classList.remove('hidden');
@@ -2032,53 +2024,8 @@ listen('showServingsBtn', 'click', () => {
     el('desiredServingsInput').focus();
 });
 
-listen('showShoppingListBtn', 'click', () => {
-    const button = el('showShoppingListBtn');
-    const panel = el('shoppingListPanel');
-    if (!panel.classList.contains('hidden')) {
-        panel.classList.add('hidden');
-        button.setAttribute('aria-expanded', 'false');
-        button.textContent = 'Zoznam surovín na nákup';
-        return;
-    }
-
-    panel.classList.remove('hidden');
-    button.setAttribute('aria-expanded', 'true');
-    button.textContent = 'Skryť zoznam surovín na nákup';
-    renderShoppingList();
-});
-
-listen('copyShoppingListBtn', 'click', async () => {
-    if (!shoppingListText) return;
-    try {
-        await navigator.clipboard.writeText(shoppingListText);
-        el('shoppingListStatus').textContent = 'Zoznam surovín bol skopírovaný.';
-        return;
-    } catch {
-        const copyField = document.createElement('textarea');
-        copyField.value = shoppingListText;
-        copyField.setAttribute('readonly', '');
-        copyField.style.position = 'fixed';
-        copyField.style.left = '-9999px';
-        document.body.appendChild(copyField);
-        copyField.select();
-        let copied = false;
-        try {
-            copied = document.execCommand('copy');
-        } catch {
-            copied = false;
-        } finally {
-            copyField.remove();
-        }
-        el('shoppingListStatus').textContent = copied
-            ? 'Zoznam surovín bol skopírovaný.'
-            : 'Zoznam sa nepodarilo skopírovať. Skúste to znova alebo ho skopírujte ručne.';
-    }
-});
-
 listen('desiredServingsInput', 'input', () => {
     renderScaledIngredients();
-    if (!el('shoppingListPanel').classList.contains('hidden')) renderShoppingList();
 });
 
 listen('deleteBtn', 'click', async () => {
@@ -2093,14 +2040,18 @@ listen('deleteBtn', 'click', async () => {
         return;
     }
     activeRecipe = null;
-    window.location.href = urlWithLibraryState('./library.html');
+    window.location.href = recipeListUrlFromCurrentRoute();
 });
 
 // --- Export / Import JSON ---
 listen('exportBtn', 'click', async () => {
     if (!await waitForRecipesReady()) return;
     const exportButton = el('exportBtn');
-    const fileName = `recepty-zaloha-${new Date().toISOString().slice(0, 10)}.json`;
+    const cardName = document.body.dataset.page === 'myRecipesPage'
+        ? 'moje-recepty'
+        : 'ulozene-recepty';
+    const fileName = `${cardName}-zaloha-${new Date().toISOString().slice(0, 10)}.json`;
+    const exportRecipes = recipesForCurrentList();
     exportButton.disabled = true;
     el('backupStatus').textContent = 'Pripravuje sa záloha receptov a fotografií…';
     try {
@@ -2109,7 +2060,7 @@ listen('exportBtn', 'click', async () => {
             format: 'recipe-reader-backup',
             version: 1,
             exportedAt: new Date().toISOString(),
-            recipes,
+            recipes: exportRecipes,
             photos: await Promise.all(photos.map(async (photo) => ({
                 id: photo.id,
                 name: photo.name,
@@ -2124,7 +2075,7 @@ listen('exportBtn', 'click', async () => {
             try {
                 await navigator.share({ files: [file], title: 'Záloha receptov a fotografií' });
                 el('backupStatus').textContent =
-                    `Záloha pripravená: ${recipes.length} receptov a ${backup.photos.length} fotografií.`;
+                    `Záloha pripravená: ${exportRecipes.length} receptov a ${backup.photos.length} fotografií.`;
                 return;
             } catch (error) {
                 if (error.name === 'AbortError') {
@@ -2141,7 +2092,7 @@ listen('exportBtn', 'click', async () => {
         a.click();
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
         el('backupStatus').textContent =
-            `Záloha pripravená: ${recipes.length} receptov a ${backup.photos.length} fotografií.`;
+            `Záloha pripravená: ${exportRecipes.length} receptov a ${backup.photos.length} fotografií.`;
     } catch (error) {
         el('backupStatus').textContent = `Export sa nepodaril: ${error.message}`;
     } finally {
@@ -2249,6 +2200,7 @@ listen('importInput', 'change', (event) => {
                     servings: Number.isInteger(recipe.servings) ? recipe.servings : null,
                     photoIds: recipe.photoIds || [],
                     steps: recipe.steps,
+                    origin: 'imported',
                     isFavorite: recipe.isFavorite === true,
                     ...(
                         RECIPE_CATEGORIES.some((category) => category.name === recipe.category)
@@ -2390,20 +2342,6 @@ function startSection(items) {
 listen('readIngredientsBtn', 'click', () => startSection(activeRecipe?.ingredients));
 listen('readStepsBtn', 'click', () => startSection(activeRecipe?.steps));
 
-listen('playPauseBtn', 'click', () => {
-    if (isSpeaking) stopSpeech();
-    else speakCurrent();
-});
-listen('repeatBtn', 'click', () => speakCurrent(isSpeaking));
-listen('prevBtn', 'click', () => {
-    if (queueIndex > 0) queueIndex--;
-    speakCurrent(isSpeaking);
-});
-listen('nextBtn', 'click', () => {
-    if (queueIndex < queue.length - 1) queueIndex++;
-    speakCurrent(isSpeaking);
-});
-
 async function loadStarterRecipesIfNeeded() {
     try {
         if (localStorage.getItem(STARTER_CHECKED_KEY) === '1') return;
@@ -2458,6 +2396,7 @@ async function loadStarterRecipesIfNeeded() {
                 servings: Number.isInteger(recipe.servings) ? recipe.servings : null,
                 photoIds: recipe.photoIds || [],
                 steps: recipe.steps,
+                origin: 'imported',
                 ...(prefs.categorizeRecipes ? { category: categorizeRecipe(recipe) } : {})
             });
         });

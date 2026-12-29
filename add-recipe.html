@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="sk">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; worker-src 'self'; connect-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta name="theme-color" content="#081e3f" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <title>Čítačka receptov</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <link rel="stylesheet" href="./styles.css" />
+</head>
+
+<body data-page="addPage">
+    <header class="topbar">
+        <h1>Čítačka receptov</h1>
+        <nav class="main-nav" aria-label="Hlavná navigácia">
+            <a class="btn secondary" href="./index.html">Hlavné menu</a>
+        </nav>
+    </header>
+
+    <main class="container">
+        <section id="addPage" class="page card" aria-labelledby="addHeading">
+            <h2 id="addHeading" tabindex="-1">Pridať recept</h2>
+            <p>Vložte celý recept a rozdeľte ho automaticky, alebo vyplňte jednotlivé polia.</p>
+            <label for="rawInput">Celý text receptu (nepovinné)</label>
+            <textarea id="rawInput" rows="7"
+                placeholder="Sem vložte text receptu (Názov, Porcie, Suroviny, Postup)..."></textarea>
+            <p id="pendingPhotoStatus" class="status-message hidden" role="status" aria-live="polite"></p>
+            <button id="removePendingPhotoBtn" class="btn secondary full hidden" type="button">Nepriradiť fotografiu</button>
+            <button id="parseBtn" class="btn success full">Prepis receptu</button>
+
+            <div class="fields">
+                <label>Názov <input id="titleInput" type="text" /></label>
+                <label>Suroviny <textarea id="ingredientsInput"
+                        rows="4"></textarea></label>
+                <label>Porcie v pôvodnom recepte
+                    <input id="servingsInput" type="number" min="1" step="1" inputmode="numeric" />
+                </label>
+                <label>Postup <textarea id="stepsInput" rows="5"></textarea></label>
+            </div>
+            <button id="saveBtn" class="btn success full">Uložiť recept</button>
+            <button id="cancelEditBtn" class="btn secondary full hidden" type="button">Zrušiť úpravy</button>
+            <button id="copyForAiBtn" class="btn secondary full">Skopírovať text pre AI</button>
+        </section>
+    </main>
+
+    <script src="./app.js"></script>
+</body>
+</html>
