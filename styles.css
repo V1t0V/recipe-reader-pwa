@@ -555,6 +555,25 @@ textarea {
     display: none;
 }
 
+.recipe-photos > summary {
+    display: block;
+    text-align: center;
+    list-style: none;
+}
+
+.recipe-photos > summary::-webkit-details-marker {
+    display: none;
+}
+
+.recipe-photos > summary::after {
+    content: "+";
+    float: right;
+}
+
+.recipe-photos[open] > summary::after {
+    content: "−";
+}
+
 .photo-card {
     min-width: 0;
     margin: 0;
@@ -568,6 +587,15 @@ textarea {
 .photo-card figcaption {
     margin-top: 0.5rem;
     font-weight: 700;
+}
+
+.recipe-photos .photo-card > a.btn {
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+    margin-top: 0.65rem;
+    text-align: center;
+    text-decoration: none;
 }
 
 .photo-card img {
