@@ -1,4 +1,4 @@
-const CACHE_NAME = 'recipe-reader-v135';
+const CACHE_NAME = 'recipe-reader-v140';
 
 // Core UI: must be cached for the service worker to install.
 const CORE_ASSETS = [

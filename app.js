@@ -766,31 +766,36 @@ if (el('copyPhotoPromptToAiBtn')) {
     });
 }
 
+async function prepareSelectedPhotos(files) {
+    const photos = [];
+    for (const file of files) {
+        if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) {
+            throw new Error(`${file.name}: formát SVG nie je podporovaný.`);
+        }
+        if (file.size > MAX_PHOTO_UPLOAD_BYTES) {
+            throw new Error(`${file.name}: fotografia je príliš veľká (maximálne 25 MB).`);
+        }
+        const knownImageExtension = /\.(?:jpe?g|png|gif|webp|avif|heic|heif|bmp|tiff?)$/i.test(file.name);
+        if (!file.type.startsWith('image/') && !knownImageExtension) {
+            throw new Error(`${file.name}: vyberte obrazový súbor.`);
+        }
+        let blob;
+        try {
+            blob = await normalizePhotoForStorage(file);
+        } catch (error) {
+            throw new Error(`${file.name}: ${error.message}`);
+        }
+        photos.push({ id: createPhotoId(), name: file.name, createdAt: Date.now(), blob });
+    }
+    return photos;
+}
+
 async function saveSelectedPhotos(files) {
     el('photoStatus').textContent = 'Fotografie sa pripravujú a ukladajú do tohto zariadenia…';
     el('photoGalleryInput').disabled = true;
     el('openPhotoCameraBtn').disabled = true;
     try {
-        const photos = [];
-        for (const file of files) {
-            if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) {
-                throw new Error(`${file.name}: formát SVG nie je podporovaný.`);
-            }
-            if (file.size > MAX_PHOTO_UPLOAD_BYTES) {
-                throw new Error(`${file.name}: fotografia je príliš veľká (maximálne 25 MB).`);
-            }
-            const knownImageExtension = /\.(?:jpe?g|png|gif|webp|avif|heic|heif|bmp|tiff?)$/i.test(file.name);
-            if (!file.type.startsWith('image/') && !knownImageExtension) {
-                throw new Error(`${file.name}: vyberte obrazový súbor.`);
-            }
-            let blob;
-            try {
-                blob = await normalizePhotoForStorage(file);
-            } catch (error) {
-                throw new Error(`${file.name}: ${error.message}`);
-            }
-            photos.push({ id: createPhotoId(), name: file.name, createdAt: Date.now(), blob });
-        }
+        const photos = await prepareSelectedPhotos(files);
         await savePhotos(photos);
         await renderPhotoGallery(photos.map((photo) => photo.id));
         if (currentPhotoIds.length === photos.length) {
@@ -904,6 +909,102 @@ listen('photoGalleryInput', 'change', async (event) => {
         await saveSelectedPhotos(files);
     } finally {
         event.target.value = '';
+    }
+});
+
+listen('recipePhotoInput', 'change', async (event) => {
+    const input = event.currentTarget;
+    const files = Array.from(input.files);
+    if (!files.length) return;
+    input.disabled = true;
+    try {
+        if (!await waitForRecipesReady()) return;
+        const photos = await prepareSelectedPhotos(files);
+        await savePhotos(photos);
+        pendingRecipePhotoIds = [...new Set([
+            ...pendingRecipePhotoIds,
+            ...photos.map((photo) => photo.id)
+        ])];
+        el('pendingPhotoStatus').textContent =
+            `K receptu sa po uložení priradia fotografie: ${pendingRecipePhotoIds.length}.`;
+        el('pendingPhotoStatus').classList.remove('hidden');
+        el('removePendingPhotoBtn').classList.remove('hidden');
+    } catch (error) {
+        el('pendingPhotoStatus').textContent = `Fotografie sa nepodarilo uložiť: ${error.message}`;
+        el('pendingPhotoStatus').classList.remove('hidden');
+    } finally {
+        input.disabled = false;
+        input.value = '';
+    }
+});
+
+listen('addRecipePhotosBtn', 'click', () => {
+    if (activeRecipe) el('readerRecipePhotoInput').click();
+});
+
+listen('readerRecipePhotoInput', 'change', async (event) => {
+    const input = event.currentTarget;
+    const button = el('addRecipePhotosBtn');
+    const status = el('recipePhotosStatus');
+    const files = Array.from(input.files);
+    if (!files.length) return;
+
+    input.disabled = true;
+    button.disabled = true;
+    status.textContent = 'Fotografie sa pripravujú a ukladajú k receptu…';
+    let photos = [];
+    let photosStored = false;
+    let recipeSaved = false;
+    try {
+        if (!await waitForRecipesReady()) return;
+        const previousActiveRecipe = activeRecipe;
+        const previousRecipes = recipes;
+        const recipe = recipes.find((savedRecipe) => savedRecipe.id === activeRecipe.id);
+        if (!recipe) throw new Error('Tento recept sa už nenašiel v uložených receptoch.');
+
+        photos = await prepareSelectedPhotos(files);
+        await savePhotos(photos);
+        photosStored = true;
+        const updatedRecipe = {
+            ...recipe,
+            photoIds: [...new Set([...(recipe.photoIds || []), ...photos.map((photo) => photo.id)])]
+        };
+        recipes = recipes.map((savedRecipe) =>
+            savedRecipe.id === updatedRecipe.id ? updatedRecipe : savedRecipe
+        );
+        activeRecipe = updatedRecipe;
+        if (!await saveToStorage()) {
+            recipes = previousRecipes;
+            activeRecipe = previousActiveRecipe;
+            try {
+                await Promise.all(photos.map((photo) => deleteSavedPhoto(photo.id)));
+                photosStored = false;
+                status.textContent = 'Fotografie sa uložili do zariadenia, ale nepodarilo sa ich priradiť k receptu.';
+            } catch (error) {
+                status.textContent = `Recept sa nepodarilo uložiť a fotografie zostali v galérii: ${error.message}`;
+            }
+            return;
+        }
+        recipeSaved = true;
+        await renderRecipePhotos(updatedRecipe);
+        el('recipePhotosSection').open = true;
+        status.textContent = `K receptu boli priradené fotografie: ${photos.length}.`;
+    } catch (error) {
+        if (photosStored && !recipeSaved) {
+            try {
+                await Promise.all(photos.map((photo) => deleteSavedPhoto(photo.id)));
+            } catch (cleanupError) {
+                status.textContent = `Fotografie sa nepodarilo priradiť: ${error.message}. Nepodarilo sa odstrániť neprepojené fotografie: ${cleanupError.message}`;
+                return;
+            }
+        }
+        status.textContent = recipeSaved
+            ? `Fotografie sú priradené, ale náhľad sa nepodarilo obnoviť: ${error.message}`
+            : `Fotografie sa nepodarilo priradiť: ${error.message}`;
+    } finally {
+        input.disabled = false;
+        input.value = '';
+        button.disabled = false;
     }
 });
 
@@ -1250,7 +1351,7 @@ function initializeAddPage() {
     const params = new URLSearchParams(window.location.search);
     pendingRecipePhotoIds = [...new Set(params.getAll('photoId').filter(Boolean))];
     if (pendingRecipePhotoIds.length) {
-        el('pendingPhotoStatus').textContent = `K receptu sa po uložení priradí fotografií: ${pendingRecipePhotoIds.length}. Môžete vložiť prepis z AI alebo recept uložiť len s názvom a fotkami.`;
+        el('pendingPhotoStatus').textContent = `K receptu sa po uložení priradia fotografie: ${pendingRecipePhotoIds.length}. Môžete vložiť prepis z AI alebo recept uložiť len s názvom a fotkami.`;
         el('pendingPhotoStatus').classList.remove('hidden');
         el('removePendingPhotoBtn').classList.remove('hidden');
     }
@@ -1941,9 +2042,6 @@ async function renderRecipePhotos(recipe) {
 
     const photoIds = Array.isArray(recipe.photoIds) ? recipe.photoIds : [];
     section.classList.remove('hidden');
-    el('addRecipePhotosBtn').onclick = () => {
-        window.location.href = `./photo.html?recipeId=${encodeURIComponent(recipe.id)}`;
-    };
     if (!photoIds.length) {
         const status = document.createElement('p');
         status.textContent = 'K receptu zatiaľ nie sú priradené fotografie.';

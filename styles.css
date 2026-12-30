@@ -40,10 +40,10 @@ body[data-page="libraryPage"] {
 }
 
 body[data-page="myRecipesPage"] {
-    --page-bg: #082917;
-    --page-card: #0e3d23;
-    --page-border: #63e6a0;
-    --page-accent: #3ddc84;
+    --page-bg: #260d36;
+    --page-card: #36144d;
+    --page-border: #d59bff;
+    --page-accent: #cf7dff;
 }
 
 body[data-page="playerCard"] {
@@ -201,13 +201,12 @@ select {
     background: #004ca3;
 }
 
-.main-menu-card.menu-photo {
-    background: #6a1b9a;
+.main-menu-card.menu-library {
+    background: #00632f;
 }
 
-.main-menu-card.menu-library,
 .main-menu-card.menu-mine {
-    background: #00632f;
+    background: #6a1b9a;
 }
 
 .main-menu-card.menu-favorites {

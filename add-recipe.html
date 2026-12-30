@@ -27,15 +27,19 @@
         <section id="addPage" class="page card" aria-labelledby="addHeading">
             <h2 id="addHeading" tabindex="-1">Pridať recept</h2>
             <p>Vložte celý recept a rozdeľte ho automaticky, alebo vyplňte jednotlivé polia.</p>
+            <label class="btn secondary full file-label">
+                Vybrať fotografiu z galérie
+                <input id="recipePhotoInput" type="file" accept="image/*,.jpg,.jpeg,.png,.webp,.heic,.heif" multiple />
+            </label>
+            <p id="pendingPhotoStatus" class="status-message hidden" role="status" aria-live="polite"></p>
+            <button id="removePendingPhotoBtn" class="btn secondary full hidden" type="button">Nepriradiť fotografie</button>
             <label for="rawInput">Celý text receptu (nepovinné)</label>
             <textarea id="rawInput" rows="7"
                 placeholder="Sem vložte text receptu (Názov, Porcie, Suroviny, Postup)..."></textarea>
-            <p id="pendingPhotoStatus" class="status-message hidden" role="status" aria-live="polite"></p>
-            <button id="removePendingPhotoBtn" class="btn secondary full hidden" type="button">Nepriradiť fotografie</button>
             <button id="parseBtn" class="btn success full">Prepis receptu</button>
 
             <div class="fields">
-                <label>Názov <input id="titleInput" type="text" /></label>
+                <label>Názov (povinné) <input id="titleInput" type="text" required /></label>
                 <label>Suroviny <textarea id="ingredientsInput"
                         rows="4"></textarea></label>
                 <label>Porcie v pôvodnom recepte

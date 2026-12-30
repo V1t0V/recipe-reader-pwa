@@ -35,11 +35,6 @@
                 <span id="recipeFavoriteLabel">Pridať do obľúbených</span>
             </label>
             <p id="recipeFavoriteStatus" class="status-message" role="status" aria-live="polite"></p>
-            <details id="recipePhotosSection" class="recipe-photos hidden">
-                <summary id="recipePhotosHeading" class="btn secondary full">Fotografie</summary>
-                <button id="addRecipePhotosBtn" class="btn secondary full" type="button">Pridať fotografie k receptu</button>
-                <div id="recipePhotosList" class="photo-gallery"></div>
-            </details>
             <div class="player-grid">
                 <button id="readIngredientsBtn" class="btn big primary">Čítať suroviny</button>
                 <button id="readStepsBtn" class="btn big primary">Čítať postup</button>
@@ -56,6 +51,15 @@
                     <button id="copyScaledIngredientsBtn" class="btn secondary full" type="button">Skopírovať zoznam surovín pre počet porcií</button>
                 </div>
             </section>
+            <details id="recipePhotosSection" class="recipe-photos hidden">
+                <summary id="recipePhotosHeading" class="btn secondary full">Fotografie</summary>
+                <button id="addRecipePhotosBtn" class="btn secondary full" type="button">Pridať fotografie k receptu</button>
+                <input id="readerRecipePhotoInput" class="visually-hidden" type="file"
+                    accept="image/*,.jpg,.jpeg,.png,.webp,.heic,.heif" multiple
+                    aria-label="Vybrať fotografie z galérie" />
+                <p id="recipePhotosStatus" class="status-message" role="status" aria-live="polite"></p>
+                <div id="recipePhotosList" class="photo-gallery"></div>
+            </details>
             <p id="currentLine" class="visually-hidden" aria-live="polite"></p>
             <button id="editBtn" class="btn secondary full hidden" type="button">Upraviť tento recept</button>
             <button id="downloadRecipePhotosBtn" class="btn secondary full hidden" type="button">Stiahnuť všetky fotky z receptu</button>
